@@ -8,6 +8,14 @@
 let context: AudioContext | null = null;
 let analyser: AnalyserNode | null = null;
 let current: AudioBufferSourceNode | null = null;
+let currentStartAt = 0;
+let currentDuration = 0;
+let startTimer: ReturnType<typeof setTimeout> | undefined;
+// Audio is scheduled this far ahead so the emotion/gesture can be fired
+// ~100ms before the first audible sample (anticipation), landing with the
+// voice instead of trailing it.
+const LEAD_MS = 120;
+const ANTICIPATION_MS = 100;
 const samples = new Float32Array(1024);
 
 function graph(): { ctx: AudioContext; out: AnalyserNode } {
@@ -44,10 +52,64 @@ function bytesOf(base64: string): Uint8Array {
   return bytes;
 }
 
-/** A WAVE file (base64) as an AudioBuffer. */
-export async function decodeWav(base64: string): Promise<AudioBuffer> {
+/** An encoded audio file (base64 WAVE from the local voice, MP3 from the
+ * cloud voice) as an AudioBuffer. */
+export async function decodeAudio(base64: string): Promise<AudioBuffer> {
   const bytes = bytesOf(base64);
   return graph().ctx.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
+}
+
+/** Encoded audio bytes (a bundled preset-line MP3) as an AudioBuffer. */
+export async function decodeAudioData(data: ArrayBuffer): Promise<AudioBuffer> {
+  return graph().ctx.decodeAudioData(data);
+}
+
+/** A tiny synthesized sound effect: the soft thump when she lands, the
+ * chirp when she is grabbed. Quiet and short, through the same analyser
+ * as the voice so she moves with it a little. Silent until the context
+ * has been unlocked by a tap. */
+export function playSfx(kind: "land" | "grab" | "poke"): void {
+  if (!context || context.state !== "running" || !analyser) return;
+  const ctx = context;
+  const now = ctx.currentTime;
+  const gain = ctx.createGain();
+  gain.connect(analyser);
+  if (kind === "land") {
+    // A low sine thump dropping in pitch, with a breath of noise.
+    const osc = ctx.createOscillator();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(120, now);
+    osc.frequency.exponentialRampToValueAtTime(52, now + 0.16);
+    gain.gain.setValueAtTime(0.22, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    osc.connect(gain);
+    osc.start(now);
+    osc.stop(now + 0.22);
+    const noise = ctx.createBufferSource();
+    const buf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.07), ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length);
+    noise.buffer = buf;
+    const filter = ctx.createBiquadFilter();
+    filter.type = "lowpass";
+    filter.frequency.value = 700;
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.value = 0.06;
+    noise.connect(filter).connect(noiseGain).connect(analyser);
+    noise.start(now);
+    return;
+  }
+  // Grab / poke: a short rising chirp, like a squeak.
+  const osc = ctx.createOscillator();
+  osc.type = "sine";
+  const [from, to, dur, vol] = kind === "grab" ? [620, 980, 0.13, 0.07] : [840, 1180, 0.09, 0.05];
+  osc.frequency.setValueAtTime(from, now);
+  osc.frequency.exponentialRampToValueAtTime(to, now + dur);
+  gain.gain.setValueAtTime(vol, now);
+  gain.gain.exponentialRampToValueAtTime(0.001, now + dur + 0.03);
+  osc.connect(gain);
+  osc.start(now);
+  osc.stop(now + dur + 0.05);
 }
 
 /** Little-endian 16-bit mono PCM (base64) as an AudioBuffer. */
@@ -60,8 +122,11 @@ export function decodePcm(base64: string, sampleRate: number): AudioBuffer {
   return buffer;
 }
 
-/** Play a buffer to its end, or until stopAudio(). */
-export function playBuffer(buffer: AudioBuffer): Promise<void> {
+/** Play a buffer to its end, or until stopAudio(). `onStart` fires
+ * ANTICIPATION_MS before the scheduled audible start, so the sentence's
+ * emotion and gesture begin with the voice — never when the segment or
+ * subtitle merely arrives, and never halfway through the sentence. */
+export function playBuffer(buffer: AudioBuffer, onStart?: () => void): Promise<void> {
   const { ctx, out } = graph();
   stopAudio();
   return new Promise((resolve) => {
@@ -73,11 +138,23 @@ export function playBuffer(buffer: AudioBuffer): Promise<void> {
       resolve();
     };
     current = source;
-    source.start();
+    currentStartAt = ctx.currentTime + LEAD_MS / 1000;
+    currentDuration = buffer.duration;
+    if (onStart) startTimer = setTimeout(onStart, Math.max(0, LEAD_MS - ANTICIPATION_MS));
+    source.start(currentStartAt);
   });
 }
 
+/** Progress 0..1 of the playing voice on the audio clock, or null. */
+export function audioProgress(): number | null {
+  if (!context || !current || currentDuration <= 0) return null;
+  const elapsed = context.currentTime - currentStartAt;
+  if (elapsed <= 0) return 0;
+  return Math.min(1, elapsed / currentDuration);
+}
+
 export function stopAudio(): void {
+  clearTimeout(startTimer);
   if (current) {
     const source = current;
     current = null;

@@ -4,15 +4,15 @@
 // hosts vary: a small square stacks the face over the text, a wide one sets
 // them side by side, and the text is cut to the lines that fit.
 import { useEffect, useState } from "react";
-import { character, joinSentences, language } from "../../server/src/talk";
+import { characterDefaults, joinSentences } from "../../server/src/talk";
 import { api } from "./api";
 import { faceOf } from "./core/faces";
 
 const CSS = `
 .mtw { position: fixed; inset: 0; container-type: size; overflow: hidden; color: #f4f5fb;
   background: linear-gradient(160deg, #1c2a55, #0d1430);
-  font-family: "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif; }
-.mtw:lang(en), .mtw:lang(es), .mtw:lang(zh) { font-family: system-ui, "Noto Sans SC", sans-serif; }
+  font-family: "Huninn", "Hiragino Maru Gothic ProN", "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif; }
+.mtw:lang(en), .mtw:lang(es), .mtw:lang(zh) { font-family: "Huninn", system-ui, "Noto Sans TC", sans-serif; }
 .mtw:lang(ko) { font-family: system-ui, "Noto Sans KR", sans-serif; word-break: keep-all; }
 .mtw-in { height: 100%; box-sizing: border-box; padding: 12px; display: flex; align-items: center; gap: 12px; }
 .mtw img { width: 72px; height: 72px; border-radius: 50%; flex: none; box-shadow: 0 0 0 3px rgba(255, 211, 143, 0.7); }
@@ -36,8 +36,10 @@ const CSS = `
 
 export function Widget() {
   const [last, setLast] = useState<{ emotion: string; text: string } | null>(null);
+  const [who, setWho] = useState(characterDefaults);
   useEffect(() => {
     void api.getState({}).then((s) => {
+      setWho(s.character);
       const turn = [...s.turns].reverse().find((t) => t.segments && t.segments.length > 0);
       const segs: { emotion: string; text: string }[] = turn?.segments ?? [];
       const first = segs[0];
@@ -45,13 +47,13 @@ export function Widget() {
     });
   }, []);
   return (
-    <div className="mtw" lang={language}>
+    <div className="mtw" lang="zh-Hant">
       <style>{CSS}</style>
       <div className="mtw-in">
         <img src={faceOf(last?.emotion ?? "happy")} alt="" />
         <div className="mtw-text">
-          <div className="mtw-name">{character.name}</div>
-          <div className="mtw-line">{last?.text ?? character.greeting}</div>
+          <div className="mtw-name">{who.name}</div>
+          <div className="mtw-line">{last?.text ?? who.greeting}</div>
         </div>
       </div>
     </div>

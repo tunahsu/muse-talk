@@ -1,0 +1,8 @@
+{
+  "name": "和角色聊天",
+  "slug": "<your-space-slug>",
+  "description": "A voice chat space with a character, Traditional Chinese subtitles, Japanese/cloud speech, layered rig in a clickable room.",
+  "entry": "client/dist/index.html",
+  "runtime": "typescript",
+  "platformVersion": 33
+}

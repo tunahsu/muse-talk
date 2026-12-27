@@ -17,7 +17,10 @@ Build and publish only with your space tools.
 | `client/src/App.tsx`, `Widget.tsx` | `client/src/` (replace) | core |
 | `client/src/core/` | `client/src/core/` | core |
 | `client/src/skin/` | `client/src/skin/` | the user's (the look) |
-| `client/src/character/faces/` | `client/src/character/faces/` (the ten faces you made) | the user's |
+| (generated, not in repo) | `client/src/character/faces/` (the ten faces you made, faces.md) | the user's |
+| (generated, not in repo) | `client/src/skin/assets/` + `assets/rig/` (backgrounds + layers you made, live2d.md) | the user's |
+| (generated, not in repo) | `client/src/core/assets/preset/` (preset-line mp3s you synthesized, voice.md) |
+| `client/assets-required.json` | `client/assets-required.json` (the generated-asset manifest) | core |
 
 Keep the scaffold's `main.tsx`, `api.ts`, `theme.css`, `index.html` and `spaceTarget.ts`. The template imports `./api`
 (`createActionClient<typeof Actions>()`) and expects `main.tsx` to render `App` (and `Widget` for `#hatch_view=widget`).
@@ -63,3 +66,15 @@ Rules the build has enforced on Muse, which the template already follows; keep t
   would reload the page as each reply lands. The page polls instead.
 
 If the build fails for another reason, fix it without changing what the code does, and tell the user what you changed.
+
+## This fork's template notes
+
+- `template/` is code only: **no assets ship with this repo**. Faces, rig layers, backgrounds and preset
+  mp3s are generated per character (references/live2d.md, faces.md, voice.md) and placed at the paths in
+  `client/assets-required.json`. Before building run `python3 scripts/check-assets.py <space>`;
+  `client/build.mjs` re-checks the manifest and fails listing anything missing — generate it, never stub it.
+- DB schema/migrations are squashed to `sessions`, `turns`, `memories`, `settings` only.
+- `server/src/fish-voice.json` ships empty; fill only in the user's space, never commit a real key.
+- `package.json` in a real space is scaffold-generated (space SDK + local deps); the template's
+  `package.example.json` shows the dependency set. `space.json` is likewise scaffold-owned; see
+  `space.example.json`.

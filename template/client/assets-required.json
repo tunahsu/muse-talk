@@ -1,0 +1,106 @@
+{
+  "note": "Generated assets are NOT in this repository. The skill must generate/approve each file and place it at the path below (relative to the space root) before building. client/build.mjs checks this manifest and fails listing anything missing.",
+  "groups": [
+    {
+      "name": "expression faces",
+      "how": "skills/muse-talk/references/faces.md — ten 512x512 WebP faces generated and approved, then cropped",
+      "files": [
+        "client/src/character/faces/angry.webp",
+        "client/src/character/faces/happy.webp",
+        "client/src/character/faces/laugh.webp",
+        "client/src/character/faces/neutral.webp",
+        "client/src/character/faces/sad.webp",
+        "client/src/character/faces/shy.webp",
+        "client/src/character/faces/sleepy.webp",
+        "client/src/character/faces/surprised.webp",
+        "client/src/character/faces/thinking.webp",
+        "client/src/character/faces/troubled.webp"
+      ]
+    },
+    {
+      "name": "room backgrounds",
+      "how": "skills/muse-talk/references/live2d.md + skin.md — day/evening/night, portrait+landscape WebP room backgrounds generated for this character",
+      "files": [
+        "client/src/skin/assets/day-landscape.webp",
+        "client/src/skin/assets/day-portrait.webp",
+        "client/src/skin/assets/evening-landscape.webp",
+        "client/src/skin/assets/evening-portrait.webp",
+        "client/src/skin/assets/night-landscape.webp",
+        "client/src/skin/assets/night-portrait.webp"
+      ]
+    },
+    {
+      "name": "layered rig",
+      "how": "skills/muse-talk/references/live2d.md — pixel-registered transparent WebP layers generated from the approved master image; parts the character does not have are generated as fully transparent files at the same path (or the part/import is removed from rig.tsx)",
+      "files": [
+        "client/src/skin/assets/rig/arm_l.webp",
+        "client/src/skin/assets/rig/arm_r.webp",
+        "client/src/skin/assets/rig/back_hair.webp",
+        "client/src/skin/assets/rig/body.webp",
+        "client/src/skin/assets/rig/braid_l.webp",
+        "client/src/skin/assets/rig/braid_r.webp",
+        "client/src/skin/assets/rig/brows_angry.webp",
+        "client/src/skin/assets/rig/brows_neutral.webp",
+        "client/src/skin/assets/rig/brows_sad.webp",
+        "client/src/skin/assets/rig/ear_l.webp",
+        "client/src/skin/assets/rig/ear_r.webp",
+        "client/src/skin/assets/rig/eyes_closed.webp",
+        "client/src/skin/assets/rig/eyes_happy.webp",
+        "client/src/skin/assets/rig/eyes_open.webp",
+        "client/src/skin/assets/rig/face.webp",
+        "client/src/skin/assets/rig/front_hair.webp",
+        "client/src/skin/assets/rig/glasses.webp",
+        "client/src/skin/assets/rig/hairclip.webp",
+        "client/src/skin/assets/rig/mouth_closed.webp",
+        "client/src/skin/assets/rig/mouth_pout.webp",
+        "client/src/skin/assets/rig/mouth_small.webp",
+        "client/src/skin/assets/rig/mouth_wide.webp",
+        "client/src/skin/assets/rig/neck.webp",
+        "client/src/skin/assets/rig/pose_angry.webp",
+        "client/src/skin/assets/rig/pose_drag.webp",
+        "client/src/skin/assets/rig/pose_happy.webp",
+        "client/src/skin/assets/rig/pose_laugh.webp",
+        "client/src/skin/assets/rig/pose_sad.webp",
+        "client/src/skin/assets/rig/pose_shy.webp",
+        "client/src/skin/assets/rig/pose_sleepy.webp",
+        "client/src/skin/assets/rig/pose_stretch.webp",
+        "client/src/skin/assets/rig/pose_surprised.webp",
+        "client/src/skin/assets/rig/pose_thinking.webp",
+        "client/src/skin/assets/rig/pose_troubled.webp",
+        "client/src/skin/assets/rig/shoulder_l.webp",
+        "client/src/skin/assets/rig/shoulder_r.webp",
+        "client/src/skin/assets/rig/tail.webp",
+        "client/src/skin/assets/rig/whiskers.webp"
+      ]
+    },
+    {
+      "name": "preset-line local audio",
+      "how": "skills/muse-talk/references/voice.md — synthesize each preset-lines.json line marked here with the chosen local voice and save as MP3 at this path before building",
+      "files": [
+        "client/src/core/assets/preset/head-1.mp3",
+        "client/src/core/assets/preset/head-2.mp3",
+        "client/src/core/assets/preset/head-3.mp3",
+        "client/src/core/assets/preset/face-1.mp3",
+        "client/src/core/assets/preset/face-2.mp3",
+        "client/src/core/assets/preset/face-3.mp3",
+        "client/src/core/assets/preset/body-1.mp3",
+        "client/src/core/assets/preset/body-2.mp3",
+        "client/src/core/assets/preset/body-3.mp3",
+        "client/src/core/assets/preset/drag-1.mp3",
+        "client/src/core/assets/preset/drag-2.mp3",
+        "client/src/core/assets/preset/hold-1.mp3",
+        "client/src/core/assets/preset/land-1.mp3",
+        "client/src/core/assets/preset/land-2.mp3",
+        "client/src/core/assets/preset/land-3.mp3",
+        "client/src/core/assets/preset/idle-braid.mp3",
+        "client/src/core/assets/preset/idle-yawn.mp3",
+        "client/src/core/assets/preset/idle-stretch.mp3",
+        "client/src/core/assets/preset/idle-quiet.mp3",
+        "client/src/core/assets/preset/idle-hum.mp3",
+        "client/src/core/assets/preset/idle-ask.mp3",
+        "client/src/core/assets/preset/rapid-1.mp3",
+        "client/src/core/assets/preset/rapid-2.mp3"
+      ]
+    }
+  ]
+}

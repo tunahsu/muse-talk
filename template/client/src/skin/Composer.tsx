@@ -36,6 +36,7 @@ function message(state: TalkState, hearing: EarsState): ReactNode {
     const percent = Math.round(hearing.progress * 100);
     return <p className="note">{text.preparingEars}{percent > 0 && percent < 100 ? ` ${percent}%` : ""}</p>;
   }
+  if (state.fallbackNotice) return <p className="note">{state.fallbackNotice}</p>;
   if (state.voiceSource === "chibi") return <p className="note">{text.spareVoice}</p>;
   return null;
 }
@@ -68,8 +69,8 @@ export function Composer({ state }: { state: TalkState }) {
             // The Enter that settles a Japanese or Chinese conversion does not send.
             if (e.key === "Enter" && e.nativeEvent.isComposing) e.preventDefault();
           }}
-          placeholder={hearing.status === "listening" ? text.listening : text.talkTo}
-          aria-label={text.talkTo}
+          placeholder={hearing.status === "listening" ? text.listening : text.talkToNamed(state.character.name)}
+          aria-label={text.talkToNamed(state.character.name)}
           enterKeyHint="send"
           autoComplete="off"
         />
@@ -90,7 +91,7 @@ export function Composer({ state }: { state: TalkState }) {
           </button>
         ) : (
           <button key="send" type="submit" className="round act" aria-label={text.send} disabled={!hasDraft || state.mood === "waiting"}>
-            {ICONS.send}
+            {ICONS.paw}
           </button>
         )}
       </form>

@@ -1,2 +1,24 @@
+node_modules/
+dist/
+.space-build*/
+.harness/
+audits/
+app.db
+*.tsbuildinfo*
 __pycache__/
-.DS_Store
+shared/voice/
+voice/chibi/
+# secrets: fill fish-voice.json only inside your own space, never commit a real key
+template/server/src/fish-voice.json
+# generated character assets never ship with this repo (see template/client/assets-required.json)
+template/client/src/character/faces/*.webp
+template/client/src/skin/assets/*.webp
+template/client/src/skin/assets/rig/*.webp
+template/client/src/core/assets/preset/*.mp3
+*.webp
+*.mp3
+*.png
+*.jpg
+*.jpeg
+*.gguf
+*.wav

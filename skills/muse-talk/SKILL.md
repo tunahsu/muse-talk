@@ -1,166 +1,144 @@
 ---
 name: muse-talk
-description: Make, update and change a Muse space for talking with a character by voice — the character's face icons for ten emotions made by image generation, a voice made with irodori-cpu or koneko-cpu, replies from Muse's agent spoken sentence by sentence while the face changes. Use when given github.com/nyosegawa/muse-talk, or asked to make a space to talk with a character, a talking companion, an AI friend with a voice and face (話し相手のスペース、キャラと話せるスペース、声で話せる、和角色聊天的空间, 캐릭터와 대화하는 스페이스, un espacio para hablar con un personaje), or to change such a space's character, faces, voice or look (ガワ、見た目、立ち絵、顔、声を変えて). Not for reading text aloud once (use the skill of irodori-cpu or koneko-cpu) or for spaces with no character.
+description: Make, update and change a Muse space for talking with a character by voice — Traditional Chinese subtitles with Japanese (local irodori-cpu) or Fish Audio cloud Chinese/Japanese speech, a Live2D-style layered 2.5D rig (blink, breathing, hair/ear/tail pendulum, emotion faces + arm poses, drag/tap/idle reactions), a clickable room homepage, multi-session chat with summary compaction, shared memories, and an editable persona (the character can edit its own). Use when given this repo, or asked to make a space to talk with a character, a talking companion, an AI friend with a voice and face (和角色聊天、繁中角色房間、Live2D 角色、話し相手のスペース), or to change such a space's character, layers, faces, voice or look. Not for reading text aloud once, or spaces with no character.
 ---
 
-# muse-talk
+# muse-talk（繁中增強 fork）
 
-This skill makes a space where the user talks with a character. The user types (or, in the phone apps, speaks);
-your Muse agent answers as the character in a task; each sentence of the reply carries an emotion, and the page shows
-the face for that emotion while the sentence's voice plays.
+This skill makes a space where the user talks with a character in a room. The user types (or, in the phone apps,
+speaks Chinese); your Muse agent answers as the character in a dispatched task; each sentence carries an emotion,
+a Traditional Chinese subtitle (`text`) and a Japanese spoken line (`spoken`); the page shows the subtitle, changes
+face + arm pose, and plays the voice sentence by sentence, motion bound to audio start.
 
-**The character's language** is `ja`, `en`, `zh-Hans`, `ko` or `es`: `language` in `character.json`. It sets the page's words,
-the language of the replies, and what speaks and listens:
+Fork of [nyosegawa/muse-talk](https://github.com/nyosegawa/muse-talk) (Apache-2.0). The original languages
+(`en`, `zh-Hans`, `ko`, `es`, plain `ja`) still work via the original flow in the references; the enhanced
+Traditional Chinese flow below is the default of this fork.
 
-| | `ja` | `en`, `zh-Hans`, `ko`, `es` |
-|---|---|---|
-| speaks (in this VM) | irodori-cpu | koneko-cpu |
-| a sentence whose voice is late | is read in a spare voice, chibi-tts | is shown first, and spoken when the voice comes |
-| listens (in the user's browser) | chibi-asr | Moonshine |
+## How it works
 
-Talk to the user in the language they write to you in.
-
-How it works, so that you can fix it when something goes wrong:
-
-- The page's `talk` action starts a task with `ctx.agent.spawnTask`. **Another agent** takes it, not the conversation
-  you are in, so the prompt carries the character, the last turns and what the character remembers
-  (`server/src/talk.ts`).
-- That agent sends the sentences (`saveReply`), then runs `scripts/speak-reply.py`, which keeps the server of
-  irodori-cpu or koneko-cpu running in this VM and writes `<space>/shared/voice/turn-<id>-<n>.wav`. The space's
-  privileged handler cannot speak itself: it starts afresh for every call and cannot reach 127.0.0.1.
-- The page reads each file as it lands (`readVoice`). In Japanese, a sentence whose voice does not come in time is read
-  with chibi-tts inside the handler (`chibiSpeak`), from model files kept in `<space>/voice/chibi/`.
+- The page's `talk` action starts a task with `ctx.agent.spawnTask`. **Another agent** takes it, so the prompt
+  (`server/src/talk.ts`) carries the persona, the session's summary + recent turns, shared memories, and the
+  current voice settings. That agent may also look things up, do tasks, `remember`/`forget`, and edit its own
+  persona via `updateCharacter` — but it must **never create schedules/reminders**: dispatched tasks have no
+  durable chat owner and cron creation is rejected (`resolve cron chat owner`). Tell the user to ask in the main
+  Muse chat for schedules. There is no journal/todo/reminder implementation; DB tables are only
+  `sessions`, `turns`, `memories`, `settings`.
+- Reply segments: `{ emotion, text, spoken }`, emotion one of neutral/happy/laugh/shy/surprised/sad/angry/
+  thinking/troubled/sleepy; speaking sentences never use `neutral` (closed-mouth idle face; speaking faces open).
+- Voice: local irodori-cpu via `scripts/speak-reply.py --segment` (reads `spoken`), or Fish Audio cloud via
+  `scripts/fish-reply.py` (Chinese reads `text` with kana words pronounced Japanese; Japanese reads `spoken`).
+  `www` is display-only, never read; only a literal 草 is read くさ. Cloud failure falls back to local with a
+  notice. Settings (engine local/cloud, cloud language zh/ja) live in DB `settings`, toggled in the UI.
+- Microphone: Moonshine Chinese recognition in the browser (~32 MB first download), Simplified output converted
+  to Traditional before display/submit, independent of speech language.
+- Character rendering: layered rig in `client/src/skin/rig.tsx` — see [references/live2d.md](references/live2d.md).
+  Room homepage, hotspots, panels, cute UI: [references/skin.md](references/skin.md).
 
 | Where | What |
 |---|---|
-| `/home/hatch/muse-talk/` | a clone of this repository: `template/`, `scripts/`, this skill |
-| `/home/hatch/workspace/ts-spaces/<slug>/` | the space (its folder, as your space tools make it) |
-| `/home/hatch/irodori/voices/<id>.voice.gguf` | a Japanese character's voice, and `voices/notes.md` |
-| `/home/hatch/muse-talk-data/<id>/` | the character's source images, kept for remaking faces, and `voice.json`, the voice of a character of another language |
-| `/home/hatch/muse-talk-data/koneko-cpu/` | koneko-cpu and its model |
-
-Only `/home/hatch` survives a replaced VM; everything above is under it.
+| `/home/hatch/muse-talk-zhtw/` | a clone of this repository: `template/`, `scripts/`, this skill |
+| `/home/hatch/workspace/ts-spaces/<slug>/` | the space folder |
+| `/home/hatch/irodori/voices/<id>.voice.gguf` | local Japanese voice file |
+| `<space>/server/src/character.json` | persona defaults + voice paths |
+| `<space>/server/src/fish-voice.json` | Fish API key + model reference_ids (**server only, never commit a real key**) |
+| `<space>/shared/voice/` | generated reply/preset audio (runtime, not source) |
 
 ## 0. Every time: update the clone, read it from there
 
-A page of GitHub you read on the web may be an old cache. Run this, then read this file again from the clone:
-
-```sh
-if [ -d /home/hatch/muse-talk/.git ]; then git -C /home/hatch/muse-talk pull -q --ff-only
-else git clone -q --depth 1 https://github.com/nyosegawa/muse-talk /home/hatch/muse-talk; fi
-git -C /home/hatch/muse-talk log -1 --format='%h %cI %s'
-```
+A GitHub page you read on the web may be an old cache. Clone or pull this repo to `/home/hatch/muse-talk-zhtw`,
+then read this file again from the clone.
 
 ## Choose the workflow
 
 | The user asks | Do |
 |---|---|
 | to make a space to talk with a character | [Make a new space](#make-a-new-space) |
-| to change how the space looks (ガワ, 背景, 色, レイアウト) | read [references/skin.md](references/skin.md) |
-| to change the character's face, or remake one expression | read [references/faces.md](references/faces.md), then rebuild |
-| to change the voice | read [references/voice.md](references/voice.md), then `speak-reply.py --setup` |
-| to change the character's name, personality or way of talking | edit `server/src/character.json` (fields below), rebuild |
-| for the character to remember or forget something | call the space's `remember` action (`{ "text": ... }`), or `listMemories` and `forget` |
-| to update the space to a newer muse-talk | [Update a space](#update-a-space) |
-| why the voice does not come, or comes late | [When something goes wrong](#when-something-goes-wrong) |
+| Live2D layers / poses / drag / motion fixes | [references/live2d.md](references/live2d.md) |
+| to change how the space looks (room, background, UI) | [references/skin.md](references/skin.md) |
+| to change faces / remake an expression | [references/faces.md](references/faces.md), then rebuild |
+| to change the voice, or set up Fish Audio | [references/voice.md](references/voice.md) |
+| to change name/personality/speaking style | edit `character.json` defaults, or tell the character in-room (`updateCharacter`); UI: settings, bottom collapsed 人設（靈魂） |
+| remember / forget something | space `remember` / `listMemories` + `forget` actions |
+| why voice is late/missing | [When something goes wrong](#when-something-goes-wrong) |
 
 ## Make a new space
 
 ### 1. Say what you will do, once
 
-Before anything else, tell the user in a few lines, and ask once to go ahead: you will install irodori-cpu and its
-model (Japanese, about 1.7 GB) or koneko-cpu and its model (other languages, 1.6 GB) if they are not here, make about
-ten face images, make a voice (a few minutes, and the user picks from candidates), and build a space. The sample
-character's faces and voice are ready. [references/voice.md](references/voice.md) says what each kind of voice fetches.
-Muse checks requests that fetch and run code from outside; one clear list lets the user approve it in one step.
+Tell the user in a few lines and ask once to go ahead: install irodori-cpu + model (~1.7 GB) if absent; generate
+ten expression faces and ~38 rig layers (each batch shown for approval before assembly); design a voice from a
+description or the user's own recording (candidates to pick from); optionally set up Fish Audio cloud voice
+(user's own key, entered via secure input, never pasted in chat or committed); build the space; test one reply.
+External code/downloads run **stage by stage with a safety check and report at each stage**.
 
 ### 2. Ask about the character
 
-Ask only what you cannot decide. If the user wants the sample, use 逆瀬川ちゃん from
-`/home/hatch/muse-talk/examples/sakasegawa/` (her faces and voice are ready: skip step 3, and of step 4 do only the setup).
-In another language, translate the fields of the template's `character.json`; her name is Sakasegawa in `en` and `es`,
-逆濑川酱 in `zh-Hans` and 사카세가와 in `ko`.
+Only what you cannot decide: name + ASCII id; look (attached image best, or words); personality, speaking style,
+first person, what to call the user; greeting; voice description or recording; subtitle/speech languages
+(default 繁中字幕＋日文朗讀）. This repo ships **text only — no character assets at all** (no faces, rig layers,
+backgrounds, preset audio or voice files); every asset is generated for this character in steps 3–4 and placed
+at the paths in `template/client/assets-required.json` before building.
 
-- The language the character speaks. Take the one the user writes in, unless they say otherwise.
-- Name, and an ASCII id for files (`sakasegawa`).
-- How the character looks: an image the user attaches (best), or words.
-- Personality and way of talking; first person (わたし, ぼく); what to call the user.
-- The voice: the user's own recording, a recording of someone who agreed, or words (「明るく若い女性の声」).
+### 3. Make faces and rig layers
 
-### 3. Make the faces
-
-Follow [references/faces.md](references/faces.md). The result is ten 512 px webp files, one per emotion, that the user
-has seen as one sheet and accepted.
+[references/faces.md](references/faces.md) for the ten 512px expression faces;
+[references/live2d.md](references/live2d.md) for the full layered rig + emotion arm poses + room background.
+Hard rules: never paste expression faces onto a separate body; never programmatic mesh deformation; never flat
+parts-sheet hard alignment; every layer pixel-registered to the master canvas; verify each generated batch by
+compositing back onto the master and showing the user — do not blindly accept generated images, and say early
+if alignment cannot be made good instead of shipping glitches.
 
 ### 4. Make the voice
 
-Follow [references/voice.md](references/voice.md). The result is a voice file that the user has heard and accepted.
+[references/voice.md](references/voice.md). Local: irodori-cpu candidates, user picks. Cloud (optional): Fish
+Audio `s3-pro`, user supplies key + zh/ja reference_ids into `fish-voice.json`. Never imitate a real person's
+voice without consent.
 
 ### 5. Build the space
 
-Follow [references/space.md](references/space.md): make a TypeScript space with your usual tools, copy the template in,
-write `character.json`, put the faces, build and publish.
-
-`server/src/character.json` fields: `language`, `name`, `title` (the space's title), `userName`, `firstPerson`, `persona`,
-`speakingStyle`, `greeting` (shown before the first reply), `voice` (for Japanese `irodori.voiceFile`,
-`chibi.voice`, which is `mio` or `yamato`, and `styleByEmotion`, how to speak each emotion as irodori-cpu's
-`instructions`; for other languages `koneko.voiceFile`), `install.repoDir`,
-`install.spaceDir` (this space's folder). Write the fields that people read (`title` to `greeting`) in the character's
-language.
+[references/space.md](references/space.md): create a TypeScript space with your space tools, copy `template/` in,
+place the approved generated layers/faces/backgrounds at the paths in `client/assets-required.json`, write
+`character.json` (+ `fish-voice.json` if cloud), generate the preset-line local audio listed in the manifest
+(`scripts/preset-voice.py`, from `preset-lines.json` with the chosen local voice), then run
+`python3 scripts/check-assets.py <space>` — it must report complete; `client/build.mjs` runs the same check
+and refuses to build while any generated asset is missing. Then build. Keep the space private unless the user decides otherwise; a public share copy cannot call the owner's
+agent or local voice, so visitors only see the room.
 
 ### 6. Start the voice and check one reply
 
-Start the voice first:
-
 ```sh
-python3 /home/hatch/muse-talk/scripts/speak-reply.py --config <space>/server/src/character.json --setup
+python3 /home/hatch/muse-talk-zhtw/scripts/speak-reply.py --config <space>/server/src/character.json --setup
 ```
 
-It starts the server with the character's voice (up to about 15 s).
-
-Then call the space's `talk` action yourself with
-`{ "text": "はじめまして！" }` (a greeting in the character's language) and, within a minute, check that `getTurn` has
-`segments` in that language and that
-`<space>/shared/voice/turn-<id>-1.wav` exists. If either is missing, see
-[When something goes wrong](#when-something-goes-wrong) before handing over.
+Then call the space's `talk` action with a greeting and check within a minute: `getTurn` has segments with
+Traditional Chinese `text` + Japanese `spoken`, and `<space>/shared/voice/turn-<id>-1.wav` (or `.mp3` cloud)
+exists. Also check: session create/switch, memory panel, persona panel (settings bottom, collapsed), hotspot
+clicks, drag reaction, keyboard on phone does not rescale the scene.
 
 ### 7. Hand it over
 
-Tell the user, briefly:
-
-- On a PC, type and press Enter; the character answers aloud. The PC app opens spaces in a frame without a microphone,
-  so there is no microphone button there.
-- In the Android and iPhone apps, the microphone button lets them talk by voice. The first tap downloads the model that
-  listens: 18 MB for Japanese, 36 MB for Spanish and Chinese, 49 MB for English, 76 MB for Korean.
-- Muse restarts its VM now and then, which stops the voice's server. Opening the space after ten minutes without
-  talking starts a small task that gets the voice ready (about 20 s). Until then a Japanese character uses a spare voice
-  (chibi-tts); in other languages the sentence is shown and the voice follows.
-- They can ask you to change the look, the faces, the voice, or to remember things.
+Briefly: PC type + Enter (no microphone in PC frame); phone apps have the mic button (first tap downloads the
+Chinese model); VM restarts stop the local voice server, opening the space warms it up (~20 s, spare chibi voice
+meanwhile); schedules go through the main Muse chat, not the room; they can ask to change look, layers, voice,
+persona, or to remember things.
 
 ## Update a space
 
-Pull the clone (step 0). For a character of another language than Japanese, run `scripts/fetch-koneko.py` again: the
-first release of koneko-cpu made voices hoarse. It leaves that release's `koneko-cpu/data/cpp/student_w4/` (0.3 GB)
-behind, which you can delete. Copy from `template/` only what [references/space.md](references/space.md) lists as core
-(`client/src/core/`, `client/src/App.tsx`, `client/src/Widget.tsx`, `server/src/actions.ts`, `privileged.ts`, `schema.ts`, `talk.ts`, `client/build.mjs`, new
-migrations). Do not overwrite `server/src/character.json` or `client/src/character/`: those are the
-user's. A `character.json` without `language` is Japanese, and stays as it is. One of another language without
-`voice.koneko` was made before those had a voice: replies stay text until you make one
-([references/voice.md](references/voice.md)) and add it. Compare `<space>/package.json` with
-[references/space.md](references/space.md) too. For `client/src/skin/`, ask first: if the user never changed the look, copy the template's whole folder; if they
-did, carry their changes over to it, since an old skin may use parts of core that have changed. Take away files the
-template no longer has. Rebuild, and run `speak-reply.py --setup` if `scripts/` changed.
+Pull the clone. Copy from `template/` only core files (`client/src/core/`, `App.tsx`, `Widget.tsx`,
+`server/src/actions.ts`, `privileged.ts`, `schema.ts`, `talk.ts`, `client/build.mjs`, new migrations).
+Never overwrite `character.json`, `fish-voice.json`, `client/src/character/`, or approved rig/background assets.
+For `client/src/skin/`, ask first if the user customized the look. Rebuild; rerun `speak-reply.py --setup` if
+scripts changed; clear cloud preset cache when the Fish model changes.
 
 ## When something goes wrong
 
-| What the user sees | Look at | Usually |
+| Symptom | Look at | Usually |
 |---|---|---|
-| 「返事が届きませんでした」 ("No reply came") | whether a task ran for the turn | spawnTask failed or the task agent did not call `saveReply`; try once more |
-| always the spare voice, or none | `<space>/shared/voice/status.json`, `/home/hatch/muse-talk/run/serve.log` | the server is down: run `speak-reply.py --setup`; or the voice file moved |
-| the spare voice only in the first reply | when the server was started | the user spoke before the voice was ready (`warmVoice` in `actions.ts` starts it when the page opens) |
-| the spare voice takes seconds | `<space>/voice/chibi/` | the models are missing: run `scripts/fetch-chibi.py <space>` |
-| the page reloads by itself after a reply | `actions.ts` | an action the agent calls must not call `ctx.invalidateQueries()` |
-| the microphone button is missing in a phone app | `micSupport()` in `core/input.ts` | the screen gives no microphone; typing still works |
-| two characters of different languages, and each reply starts late | `speak-reply.py` | the VM has memory for one engine at a time, so the other's server is stopped and started again |
-
-The voice files stay for a day; `speak-reply.py` removes older ones.
+| No reply | whether a task ran for the turn | spawnTask failed or agent didn't `saveReply`; retry once |
+| Always spare/no voice | `<space>/shared/voice/status.json`, serve log | local server down: `speak-reply.py --setup`; or voice file moved |
+| Cloud voice silent | `fish-voice.json`, quota | empty key/reference_id or Fish quota; falls back to local |
+| Schedule creation error in room | prompt | by design: dispatched tasks can't own crons; use main chat |
+| White patches in hair | rig layers on dark background | enclosed white holes from flood-fill keying; see live2d.md |
+| Cross-eyed while speaking | emotion crossfade duration | double image; shorten crossfade to ~1 frame |
+| Scene rescales with keyboard | Stage layout lock | scene size must lock; only composer/bubble move |
+| Page reloads after reply | `actions.ts` | agent-called actions must not `ctx.invalidateQueries()` |

@@ -248,6 +248,8 @@ def main() -> None:
     parser.add_argument("--setup", action="store_true", help="only start the server and wait for it")
     parser.add_argument("--turn", type=int)
     parser.add_argument("--seg", action="append", default=[], help='"emotion:sentence", once per sentence, in order')
+    parser.add_argument("--segment", action="append", default=[],
+                        help='one sentence as JSON {"emotion","text","spoken"}; spoken is read, text is the subtitle')
     args = parser.parse_args()
     cfg = Config(Path(args.config))
     os.umask(0o022)
@@ -258,10 +260,23 @@ def main() -> None:
         list(cfg.engine.speak([("neutral", cfg.engine.first_words)]))
         print(json.dumps({"server": server}, ensure_ascii=False))
         return
-    if args.turn is None or not args.seg:
-        sys.exit("--turn と --seg を指定してください")
+    if args.turn is None or not (args.seg or args.segment):
+        sys.exit("--turn と --seg（または --segment）を指定してください")
     cfg.out.mkdir(parents=True, exist_ok=True)
     segments = []
+    for raw in args.segment:
+        # {"emotion": ..., "text": subtitle, "spoken": what to read}. The spoken
+        # line wins; without it the subtitle text is read as-is.
+        try:
+            item = json.loads(raw)
+        except ValueError:
+            sys.exit(f"--segment が JSON ではありません: {raw}")
+        emotion = str(item.get("emotion", "neutral")).strip()
+        text = str(item.get("spoken") or item.get("text") or "").strip()
+        if emotion not in EMOTIONS:
+            emotion = "neutral"
+        if text:
+            segments.append((emotion, text))
     for seg in args.seg:
         # "emotion:sentence"; a sentence with a colon of its own (10:30) and no
         # known emotion in front is read whole.

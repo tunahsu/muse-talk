@@ -10,11 +10,12 @@ an update of muse-talk overwrites it.
 | `Stage.tsx` | the face and the bubble |
 | `Composer.tsx` | the text field, the microphone, the button that sends or stops, and the messages above them |
 | `panels.tsx` | the conversation so far, what she remembers, the settings |
-| `scene.tsx`, `assets/` | the background for day, evening and night |
+| `scene.tsx` | the room scene and hotspots; backgrounds are generated per character into `assets/` (not in the repo — see assets-required.json) |
 | `style.ts` | the stylesheet, as a string; the colors are tokens in its first blocks |
 | `icons.tsx` | the icons |
 
-A change of colors needs only the tokens in `style.ts`; another background only `assets/` and those tokens.
+A change of colors needs only the tokens in `style.ts`; another background means generating new images into
+`assets/` (none ship with the repo) and adjusting those tokens.
 
 ## What the skin gets from core
 
@@ -57,8 +58,26 @@ cannot play until then.
 ## Images
 
 Use image generation for backgrounds and decorations; ask for no people, no text, and a calm, low-detail middle where
-the face and the bubble go. The default skin has a room by a window for day, evening and night, each in portrait (for
-phones) and landscape (for wide screens), as webp under 100 KB. Import images from `assets/` so that the bundler emits
-them; do not link to outside URLs.
+the face and the bubble go. Generate a room by a window for day, evening and night, each in portrait (for phones) and landscape (for
+wide screens), as webp under 100 KB, and place them at the background paths in `assets-required.json`
+(no background image ships with the repo). Import images from `assets/` so that the bundler emits them;
+do not link to outside URLs.
 
-The default skin, 窓辺, is the reference for how the parts fit together. Read it before writing a new one.
+The template skin code is the reference for how the parts fit together. Read it before writing a new one.
+
+## Room homepage (this fork)
+
+- Background: day/evening/night × portrait/landscape, character close-up (~80%+ of height, feet behind the
+  dialogue box) without covering clickable furniture or UI; background blur only ~0.6–0.8px so furniture stays
+  readable. Scene size locks when the phone keyboard opens — only composer/bubble move, never rescale the room.
+- Hotspots: window, clock, bookshelf, desk, bed — small twinkling stars only (no hard labels); hover/focus shows
+  a paper-tape name tag; clicking speaks a preset line and/or opens a panel. Clock plaque (cat-ear style) shows
+  time/date, click speaks the time and opens a calendar.
+- Cute UI language: sticker-style side buttons (pink/mint/lavender/cream, slightly tilted), plaid journal-notebook
+  panels with tape, dotted paper and dashed stitching, paw-stamp checks, paw send button. New UI elements must
+  blend into this style — no generic tag/button panels.
+- Font: jf open 粉圓 (Huninn) via Google Fonts unicode-range subsets, whole UI; single weight, bold is synthesized.
+- Panels: memories, sessions (create/switch/rename/delete, per-session summary), settings (voice engine/language
+  toggles, preset-line toggle, history clear, persona 人設（靈魂） at the very bottom, collapsed by default,
+  viewable/editable; the character can also edit it via `updateCharacter`).
+- No journal/todo/reminder/schedule UI or implementation. Schedules belong to the main Muse chat.

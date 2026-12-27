@@ -1,13 +1,16 @@
 // Talking by voice, on screens where the microphone works (the Android and iPhone apps).
 //
 // The microphone runs in a 16 kHz AudioContext; an AudioWorklet passes its
-// samples straight to the ears worker (./ears.worker.ts, or
-// ./ears.moonshine.worker.ts for a character who does not speak Japanese) over
-// a MessagePort.
+// samples straight to the ears worker (./ears.moonshine.worker.ts, hearing
+// Chinese with Moonshine's zh-Hans model — she speaks Japanese, but the user
+// talks to her in Chinese) over a MessagePort. Recognized text comes out in
+// Simplified characters and is converted to Traditional (./s2t.ts) before it
+// is shown or sent.
 // When the worker hears the end of an utterance, the text goes to talk.send().
 // While the character is thinking or speaking, the ears are muted: her voice
 // from the speaker would otherwise be heard as the next thing the user said.
 import { useSyncExternalStore } from "react";
+import { toTraditional } from "./s2t";
 import { talk } from "./talk";
 import { text, withReason } from "./text";
 
@@ -93,10 +96,10 @@ class EarsStore {
           if (msg.type === "progress") this.set({ progress: msg.fraction ?? 0 });
           else if (msg.type === "ready") resolve();
           else if (msg.type === "error") reject(new Error(msg.message));
-          else if (msg.type === "partial") this.set({ partial: msg.text ?? "" });
+          else if (msg.type === "partial") this.set({ partial: toTraditional(msg.text ?? "") });
           else if (msg.type === "final" && msg.text) {
             this.set({ partial: "" });
-            void talk.send(msg.text);
+            void talk.send(toTraditional(msg.text));
           }
         };
         worker.onerror = (e) => reject(new Error(e.message || "ears.worker"));

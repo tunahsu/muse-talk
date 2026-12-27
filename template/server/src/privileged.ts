@@ -17,10 +17,11 @@ import { pathToFileURL } from "node:url";
 
 export const contracts = definePrivilegedContracts({
   readVoice: {
-    request: z.object({ name: z.string().regex(/^turn-\d+-\d+\.wav$/) }),
+    request: z.object({ name: z.string().regex(/^(turn-\d+-\d+|preset-(ja|zh)-[a-z0-9-]+)$/) }),
     response: z.object({
       found: z.boolean(),
       audio: z.string(),
+      format: z.enum(["wav", "mp3"]).nullable(),
       status: z.string().nullable(),
     }),
     timeoutMs: 20_000,
@@ -64,13 +65,20 @@ type TtsModule = { load: (name: string, opts?: { base?: string }) => Promise<Spe
 
 export const handlers = definePrivilegedHandlers(contracts, {
   async readVoice({ name }) {
-    const path = join(voiceDir(), name);
-    // speak-reply.py writes each file under another name and renames it, so a
-    // file that exists is complete.
-    if (existsSync(path)) {
-      return { found: true, audio: readFileSync(path).toString("base64"), status: null };
+    // The local voice writes turn-<id>-<n>.wav, the cloud voice (Fish
+    // Audio, scripts/fish-reply.py) .mp3. Cloud wins when both exist: that
+    // happens when Fish failed partway and the local voice remade the
+    // whole reply, and the sentences already synthesized stay cloud.
+    // Both scripts write under another name and rename, so a file that
+    // exists is complete. `format` tells the page which voice it got, so
+    // it can say so when the cloud fell back to local.
+    for (const format of ["mp3", "wav"] as const) {
+      const path = join(voiceDir(), `${name}.${format}`);
+      if (existsSync(path)) {
+        return { found: true, audio: readFileSync(path).toString("base64"), format, status: null };
+      }
     }
-    return { found: false, audio: "", status: readText(join(voiceDir(), "status.json")) };
+    return { found: false, audio: "", format: null, status: readText(join(voiceDir(), "status.json")) };
   },
 
   async chibiSpeak({ text, voice }) {
