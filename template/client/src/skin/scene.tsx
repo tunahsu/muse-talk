@@ -65,7 +65,7 @@ export function useScene() {
 // the height but caps her width at 1.16 of the window's, so on a tall
 // phone her paws just reach the edges instead of leaving the frame, and
 // her head starts below the name/clock/session stickers stacked at the
-// top left. Landscape has room to spare sideways, so she stands 1.06 of
+// top left. Landscape has room sideways, so she stands 1.06 of
 // the height with her head near the top. Either way her face sits well
 // above where the bubble can grow to, and the room's clickable glints
 // and the sticker UI layer above her (style.ts), so nothing tappable is
@@ -91,14 +91,14 @@ export function useScene() {
 // which read as the background suddenly zooming.
 const ROOM_ASPECT = { portrait: 864 / 1536, landscape: 1152 / 648 };
 // height/top are fractions of the window height, maxWidth a fraction of
-// its width (the rig canvas is 1328x2004); topMin keeps her face clear
+// its width (the rig canvas is 1728x2304); topMin keeps her face clear
 // of the fixed-height sticker stack on short portrait windows. feet is
 // only the room's anchor line in portrait, not where she stands now.
 const FIGURE = {
   portrait: { height: 0.84, maxWidth: 1.16, top: 0.155, topMin: 140, feet: 0.75, zoom: 1.22 },
   landscape: { height: 1.06, maxWidth: 0.66, top: 0.012, topMin: 0, feet: 0.805, zoom: 1 },
 };
-const RIG_ASPECT = 1328 / 2004;
+const RIG_ASPECT = 1728 / 2304;
 
 export function useSceneLayout() {
   const ref = useRef<HTMLDivElement | null>(null);

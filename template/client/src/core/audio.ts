@@ -52,17 +52,12 @@ function bytesOf(base64: string): Uint8Array {
   return bytes;
 }
 
-/** An encoded audio file (base64 WAVE from the local voice, MP3 from the
- * cloud voice) as an AudioBuffer. */
+/** An encoded audio file (base64 MP3 from Fish Audio) as an AudioBuffer. */
 export async function decodeAudio(base64: string): Promise<AudioBuffer> {
   const bytes = bytesOf(base64);
   return graph().ctx.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
 }
 
-/** Encoded audio bytes (a bundled preset-line MP3) as an AudioBuffer. */
-export async function decodeAudioData(data: ArrayBuffer): Promise<AudioBuffer> {
-  return graph().ctx.decodeAudioData(data);
-}
 
 /** A tiny synthesized sound effect: the soft thump when she lands, the
  * chirp when she is grabbed. Quiet and short, through the same analyser
@@ -112,15 +107,6 @@ export function playSfx(kind: "land" | "grab" | "poke"): void {
   osc.stop(now + dur + 0.05);
 }
 
-/** Little-endian 16-bit mono PCM (base64) as an AudioBuffer. */
-export function decodePcm(base64: string, sampleRate: number): AudioBuffer {
-  const bytes = bytesOf(base64);
-  const pcm = new Int16Array(bytes.buffer, bytes.byteOffset, Math.floor(bytes.byteLength / 2));
-  const buffer = graph().ctx.createBuffer(1, Math.max(1, pcm.length), sampleRate);
-  const data = buffer.getChannelData(0);
-  for (let i = 0; i < pcm.length; i++) data[i] = (pcm[i] ?? 0) / 32768;
-  return buffer;
-}
 
 /** Play a buffer to its end, or until stopAudio(). `onStart` fires
  * ANTICIPATION_MS before the scheduled audible start, so the sentence's

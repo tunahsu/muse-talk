@@ -1,7 +1,7 @@
 {
   "name": "和角色聊天",
   "slug": "<your-space-slug>",
-  "description": "A voice chat space with a character, Traditional Chinese subtitles, Japanese/cloud speech, layered rig in a clickable room.",
+  "description": "A voice chat space with a character using Traditional Chinese subtitles, Fish Audio Japanese/Chinese speech, and a Canvas 2D FK rig in a clickable room.",
   "entry": "client/dist/index.html",
   "runtime": "typescript",
   "platformVersion": 33

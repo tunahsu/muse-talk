@@ -1,72 +1,75 @@
 #!/usr/bin/env python3
-"""Cloud voice for one reply: Fish Audio synthesizes each sentence to
-<space>/shared/voice/turn-<id>-<n>.mp3, the same place speak-reply.py
-leaves the local .wav files, so the page polls and plays them the same
-way. If Fish fails on any sentence, the local voice (speak-reply.py)
-makes the whole reply instead; sentences already written as .mp3 stay,
-and the page prefers them, so only the rest change voice.
+"""Fish Audio voice for one reply: each sentence is synthesized to
+<space>/shared/voice/turn-<id>-<n>.mp3, and the page polls readVoice and
+plays them sentence by sentence. Sentences are synthesized in parallel
+and each file is written as soon as its sentence lands, so the page
+starts on the first sentence while the rest are still being made, with
+no queueing gap between sentences. If Fish fails on a sentence, that
+sentence simply has no voice file and the page shows it as text; the
+script exits non-zero and prints the error as JSON on stderr.
 
-The API key lives in <space>/server/src/fish-voice.json and is never
-printed. Arguments mirror speak-reply.py so the agent's step 2 is the
-same command with a different script.
+The Fish API key is never stored in a file or printed: it is connected
+as the custom.fish-audio connector, and the request carries only the
+connector surrogate, which the runtime swaps for the real key on the
+way to api.fish.audio.
 """
 import argparse
+import concurrent.futures
 import json
 import re
-import subprocess
 import sys
 import time
 import urllib.request
 from pathlib import Path
 
 
-# Japanese words she drops into Chinese sentences arrive as kana in the
-# subtitle (the reply prompt asks for that in cloud Chinese mode), so the
-# S3 Pro model reads them as Japanese inside one mixed request (the user
-# verified it supports same-request zh/ja mixing).
+# Japanese words dropped into Chinese sentences arrive as kana in the
+# subtitle (the reply prompt asks for that in Chinese voice mode), so the
+# S3 Pro model reads them as Japanese inside one mixed request.
 _KANA = r"぀-ヿ"
 _CJK = r"㐀-鿿"
 
-# www (the user's fixed three lowercase; w / ww / wwww / ｗｗｗ too)
-# standing as its own laugh, not inside an English word.
+# www (w / ww / www / wwww / ｗｗｗ) standing as its own laugh, not inside
+# an English word.
 _WWW = re.compile(r"(?<![A-Za-z])[wｗ]+(?![A-Za-z]|\.[A-Za-z])", re.IGNORECASE)
 
 # 「草」 written as its own word — the laugh said out loud. 草 inside a
-# word （草莓， 青草） is not touched.
+# word (草莓, 青草) is not touched.
 _KUSA = re.compile(rf"(?<![{_CJK}])草+(?![{_CJK}])")
-
-# The example teasing word 「雜魚～」 is read in Japanese, ざこ〜, in both
-# cloud languages: the subtitle keeps 雜魚， the voice says zako. Any
-# wave the subtitle already carries is swallowed so it is not doubled.
-_ZAKO = re.compile(r"(?:雜魚|雑魚)[〜～~]?")
 
 
 def spoken_text(text: str) -> str:
     """The line as the voice should read it. A laugh written www in the
-    subtitle is not read at all — reading it as くさ sounded wrong to the
-    user — so it is dropped, along with any punctuation it leaves
-    dangling. Only a 草 actually written as its own word is read as
-    「くさ」, and her example teasing word 雜魚～ is read ざこ〜. Applied
-    to the Japanese spoken line and to the Chinese subtitle alike; the
-    subtitle on screen keeps its www and its teasing word."""
+    subtitle is not read at all, so it is dropped along with any
+    punctuation it leaves dangling. Only a standalone 草 is read as
+    「くさ」. Applied to the Japanese spoken line and to the Chinese
+    subtitle alike; the subtitle on screen keeps its www.
+
+    Creators can optionally add character-specific catchphrase reading
+    rules here (for example mapping a stylized term in the subtitle to
+    its kana pronunciation).
+    """
     text = _WWW.sub("", text)
     text = _KUSA.sub("くさ", text)
-    text = _ZAKO.sub("ざこ〜", text)
     text = re.sub(r"\s+", " ", text).strip(" 、,，")
     return text
 
 
 def mixed_zh_text(text: str) -> str:
-    """The subtitle as the Chinese cloud voice should read it: Japanese
+    """The subtitle as the Chinese voice should read it: Japanese
     words in kana, and a pause where the language switches so the model
     breaks the phrase there instead of running the two together."""
     text = spoken_text(text)
-    # 哦來了、ざこ〜、今天… — punctuation at each zh<->ja boundary that
-    # does not already have some; a subtitle space at the boundary
-    # (「雜魚～ 今天」) becomes the pause instead of staying a space.
+    # Insert a short pause at each zh<->ja boundary that does not already
+    # have punctuation; a subtitle space at the boundary becomes the pause.
     text = re.sub(rf"(?<=[{_CJK}])\s*(?=[{_KANA}])", "、", text)
     text = re.sub(rf"(?<=[{_KANA}〜])\s*(?=[{_CJK}])", "、", text)
     return text
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
 def write_atomic(path: Path, data: bytes) -> None:
@@ -76,22 +79,30 @@ def write_atomic(path: Path, data: bytes) -> None:
 
 
 def fish_speak(cfg: dict, text: str, lang: str) -> bytes:
+    # No real key here: the custom.fish-audio connector surrogate stands
+    # in for it and is swapped by the runtime, only for api.fish.audio.
+    sys.path.insert(0, "/opt/muse/skills/custom-connector-setup/bin")
+    from dynamic_credentials import add_surrogate_to_request
+
     request = urllib.request.Request(
         "https://api.fish.audio/v1/tts",
         data=json.dumps(
             {"text": text, "reference_id": cfg[f"referenceId{lang.capitalize()}"], "format": "mp3"}
         ).encode(),
         headers={
-            "Authorization": f"Bearer {cfg['apiKey']}",
             "Content-Type": "application/json",
             "model": cfg["model"],
-            # Without a User-Agent the request hangs until timeout
-            # (measured 2026-12-27); with one it returns in seconds.
+            # Without a User-Agent the request hangs until timeout;
+            # with one it returns in seconds.
             "User-Agent": "curl/8.0",
         },
         method="POST",
     )
-    with urllib.request.urlopen(request, timeout=12) as response:
+    add_surrogate_to_request(request, "custom.fish-audio", allowed_hosts=["api.fish.audio"])
+    # Redirects stay disabled for the authenticated request: the
+    # surrogate must never be carried to another host.
+    opener = urllib.request.build_opener(_NoRedirect)
+    with opener.open(request, timeout=12) as response:
         audio = response.read()
     # An MP3 starts with an ID3 tag or a frame sync; anything else (an
     # error page with a 200, an empty body) counts as failure.
@@ -108,12 +119,13 @@ def main() -> None:
                         help="ja reads spoken with the Japanese voice; zh reads the subtitle text itself with the Chinese voice")
     parser.add_argument("--segment", action="append", default=[],
                         help='one sentence as JSON {"emotion","text","spoken"}')
+    parser.add_argument("--start", type=int, default=1,
+                        help="file number of the first --segment (streaming: the first sentence was already made as 1, the rest start at 2)")
     args = parser.parse_args()
 
     config_path = Path(args.config)
     space = config_path.parents[2]
-    character = json.loads(config_path.read_text())
-    fish = json.loads((space / "server" / "src" / "fish-voice.json").read_text())
+    fish = json.loads((space / "server" / "src" / "fish-voice.json").read_text(encoding="utf-8"))
     out = space / "shared" / "voice"
     out.mkdir(parents=True, exist_ok=True)
 
@@ -135,36 +147,33 @@ def main() -> None:
         sys.exit("--segment がありません")
 
     began = time.monotonic()
-    files = []
+
+    def make(i: int, text: str) -> dict:
+        # Fish latency is uneven (usually ~5s, sometimes it hangs):
+        # one retry before giving up on this sentence's voice.
+        try:
+            audio = fish_speak(fish, text, args.lang)
+        except Exception:
+            audio = fish_speak(fish, text, args.lang)
+        name = f"turn-{args.turn}-{i}.mp3"
+        write_atomic(out / name, audio)
+        return {"name": name, "readySec": round(time.monotonic() - began, 2)}
+
     try:
-        for i, text in enumerate(segments, start=1):
-            asked = time.monotonic()
-            # Fish latency is uneven (usually ~5s, sometimes it hangs):
-            # one retry before giving up to the local voice.
-            try:
-                audio = fish_speak(fish, text, args.lang)
-            except Exception:
-                audio = fish_speak(fish, text, args.lang)
-            name = f"turn-{args.turn}-{i}.mp3"
-            write_atomic(out / name, audio)
-            files.append({"name": name, "readySec": round(time.monotonic() - asked, 2)})
+        # All sentences at once (a reply is at most 8; 4 in flight is
+        # plenty): sequential synthesis left a silent gap after the
+        # first sentence while the second was still being made. Each
+        # file lands under its own index as it completes, so the page
+        # plays sentence one first regardless of completion order.
+        with concurrent.futures.ThreadPoolExecutor(max_workers=min(4, len(segments))) as pool:
+            futures = [pool.submit(make, i, text) for i, text in enumerate(segments, start=args.start)]
+            files = [future.result() for future in futures]
         print(json.dumps({"engine": "fish", "totalSec": round(time.monotonic() - began, 2),
                           "files": files}, ensure_ascii=False))
-    except Exception as error:  # noqa: BLE001 - any failure falls back to local
+    except Exception as error:  # noqa: BLE001 - fail plainly; the page shows text
         print(json.dumps({"engine": "fish-failed", "error": f"{type(error).__name__}: {error}"},
                          ensure_ascii=False), file=sys.stderr)
-        local = [
-            sys.executable,
-            # The space's own wrapper, so the fallback local voice also
-            # drops www before delegating to the repo script.
-            str(space / "scripts" / "speak-reply.py"),
-            "--config", str(config_path),
-            "--turn", str(args.turn),
-        ]
-        for raw in args.segment:
-            local += ["--segment", raw]
-        result = subprocess.run(local)
-        sys.exit(result.returncode)
+        sys.exit(1)
 
 
 if __name__ == "__main__":

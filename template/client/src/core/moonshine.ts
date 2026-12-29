@@ -1,5 +1,4 @@
-// Moonshine speech recognition on ONNX Runtime, for the languages chibi-asr
-// does not hear. The steps follow Moonshine's C++ library (MIT, Moonshine AI):
+// Moonshine speech recognition on ONNX Runtime. The steps follow Moonshine's C++ library (MIT, Moonshine AI):
 // core/moonshine-streaming-model.cpp (0.1.7) and core/moonshine-model.cpp.
 import type { InferenceSession, Tensor } from "onnxruntime-web/wasm";
 import { RATE } from "./cutter";
@@ -19,21 +18,18 @@ export interface Recognizer {
 
 const BOS = 1;
 const EOS = 2;
-// More tokens a second than this is a repetition loop. Moonshine's own limits: 6.5 for Latin letters, 13 for others.
-const TOKENS_A_SECOND = { en: 6.5, es: 6.5, "zh-Hans": 13, ko: 13 };
-export type Heard = keyof typeof TOKENS_A_SECOND;
+// More tokens a second than this is a repetition loop (Moonshine's own
+// limit for Chinese).
+const TOKENS_A_SECOND = 13;
 
-export async function createRecognizer(ort: Ort, language: Heard, files: Files): Promise<Recognizer> {
+export async function createRecognizer(ort: Ort, files: Files): Promise<Recognizer> {
   const open = (name: string) => {
     const bytes = files[name];
     if (!bytes) throw new Error(`${name} is missing`);
     return ort.InferenceSession.create(bytes, { executionProviders: ["wasm"] });
   };
   const words = vocabulary(files["tokenizer.bin"]);
-  const limit = (samples: number) => Math.ceil((samples / RATE) * TOKENS_A_SECOND[language]);
-  if (language === "ko") {
-    return new Whole(ort, await open("encoder_model.ort"), await open("decoder_model_merged.ort"), words, limit);
-  }
+  const limit = (samples: number) => Math.ceil((samples / RATE) * TOKENS_A_SECOND);
   const weights = await open("frontend.weights.ort");
   const parts = {
     frontend: await open("frontend.model.ort"),
@@ -230,53 +226,4 @@ class Streaming implements Recognizer {
   }
 }
 
-/** The older models, which read the utterance once it has ended. Korean has no streaming one yet. */
-class Whole implements Recognizer {
-  constructor(
-    private ort: Ort,
-    private encoder: InferenceSession,
-    private decoder: InferenceSession,
-    private words: Uint8Array[],
-    private limit: (samples: number) => number,
-  ) {}
 
-  reset() {}
-
-  async push(): Promise<null> {
-    return null;
-  }
-
-  async finish(audio: Float32Array): Promise<string> {
-    const { Tensor } = this.ort;
-    const ones = () => new Tensor("int64", new BigInt64Array(audio.length).fill(1n), [1, audio.length]);
-    const inputs: Tensors = { [this.encoder.inputNames[0]!]: new Tensor("float32", audio, [1, audio.length]) };
-    if (this.encoder.inputNames[1]) inputs[this.encoder.inputNames[1]] = ones();
-    const encoded = ((await this.encoder.run(inputs)) as Tensors)[this.encoder.outputNames[0]!]!;
-    const past: Tensors = {};
-    for (const name of this.decoder.inputNames) {
-      if (name.startsWith("past_key_values.")) {
-        past[name] = new Tensor("float32", new Float32Array(288), [1, HEADS, 1, 288 / HEADS]);
-      }
-    }
-    const tokens: number[] = [];
-    let token = BOS;
-    for (let step = 0; step < this.limit(audio.length); step++) {
-      const feeds: Tensors = {
-        input_ids: new Tensor("int64", [BigInt(token)], [1, 1]),
-        encoder_hidden_states: encoded,
-        use_cache_branch: new Tensor("bool", [step > 0], [1]),
-        ...past,
-      };
-      if (this.decoder.inputNames.includes("encoder_attention_mask")) feeds.encoder_attention_mask = ones();
-      const out = (await this.decoder.run(feeds)) as Tensors;
-      token = likeliest(out[this.decoder.outputNames[0]!]!);
-      if (token === EOS) break;
-      tokens.push(token);
-      for (const name of Object.keys(past)) {
-        // The encoder's keys and values are computed in the first step only.
-        if (step === 0 || name.includes(".decoder.")) past[name] = out[name.replace("past_key_values", "present")]!;
-      }
-    }
-    return textOf(tokens, this.words);
-  }
-}

@@ -5,23 +5,22 @@
 // the staged client must contain exactly one JS bundle, so the worker ships as
 // a data file that the page fetches and starts from a Blob URL.
 //
-// The ears are always the Moonshine worker hearing Chinese (zh-Hans), even
-// though the character speaks Japanese (character.json language=ja): the user
-// talks to her in Chinese, and the Japanese chibi-asr ears could not recognize
-// it. Moonshine runs on ONNX Runtime, whose wasm goes beside the worker,
-// compressed, as ears.wasm.data.
+// The ears are the Moonshine worker hearing Chinese: the user talks to the
+// character in Chinese, so the ears hear Chinese. Moonshine runs on ONNX
+// Runtime, whose wasm goes beside the worker, compressed, as ears.wasm.data.
 import { readFile, writeFile, stat } from "node:fs/promises";
 import { gzipSync } from "node:zlib";
 import { buildClient } from "@hatch/space-sdk/build";
 
-// Generated assets (faces, rig layers, backgrounds, preset audio) are not
-// in the repository: the skill generates them for this character and places
-// them at the paths in assets-required.json. Refuse to build while any are
-// missing, listing exactly what to generate (see scripts/check-assets.py).
+// Generated assets (faces, room backgrounds, FK rig layers) are not in the
+// repository: generate them for your character and place them at the paths
+// listed in assets-required.json. Optional groups ("optional": true) are
+// skipped if absent. Refuse to build while any required asset is missing.
 {
   const manifest = JSON.parse(await readFile(`${import.meta.dir}/assets-required.json`, "utf8"));
   const missing = [];
   for (const group of manifest.groups) {
+    if (group.optional) continue;
     for (const rel of group.files) {
       const path = `${import.meta.dir}/../${rel}`;
       const ok = await stat(path).then((st) => st.size > 0, () => false);
@@ -30,7 +29,7 @@ import { buildClient } from "@hatch/space-sdk/build";
   }
   if (missing.length) {
     throw new Error(
-      `missing ${missing.length} generated assets (none ship with the repo; generate and place them first):\n` +
+      `missing ${missing.length} required generated assets (none ship with the repo; generate and place them first):\n` +
         missing.join("\n"),
     );
   }

@@ -8,25 +8,20 @@ import { api } from "../api";
 import {
   characterDefaults,
   EMOTIONS,
-  hasVoice,
-  language,
+  type ActionName,
   type CharacterSettings,
   type Emotion,
   type Segment,
 } from "../../../server/src/talk";
 import { audioLevel, audioProgress, audioReady, playBuffer, stopAudio, unlockAudio } from "./audio";
 import { text as words, withReason } from "./text";
-import { presetBuffer, presetLine, warmPresetVoices, type PresetLine } from "./preset";
-import { replyVoice, sleep, type TtsEngine, type TtsLang, type VoiceSource } from "./voice";
+import { PRESET_LINES, presetBuffer, warmPresetVoices, type GestureName, type PresetLine } from "./preset";
+import { prefetchVoice, replyVoice, sleep, type TtsLang, type Voice, type VoiceSource } from "./voice";
 
-export type { PresetLine };
-/** A one-shot gesture the rig plays (poke reactions, idle actions). */
-export type GestureName =
-  | "pat" | "face" | "body" | "grab" | "land" | "rapid"
-  | "stretch" | "yawn" | "braid" | "look" | "hum";
+export type { GestureName, PresetLine };
 
 export { audioLevel, audioProgress, EMOTIONS };
-export type { CharacterSettings, Emotion, Segment, TtsEngine, TtsLang, VoiceSource };
+export type { ActionName, CharacterSettings, Emotion, Segment, TtsLang, VoiceSource };
 
 export type Turn = {
   id: number;
@@ -67,23 +62,24 @@ export type TalkState = {
   spoken: string | null;
   /** The turn being said. */
   speakingTurn: number | null;
-  /** The voice saying it: the character's own, the spare one, or none. */
+  /** The voice saying it: Fish Audio, or none (text only). */
   voiceSource: VoiceSource | null;
   /** What went wrong, for the user to read. */
   notice: string | null;
   /** A reply is ready, but the browser allows sound only after a tap. */
   needsTap: boolean;
   voiceOn: boolean;
-  /** Local voice, or Fish Audio in the cloud. Applies from the next reply. */
-  ttsEngine: TtsEngine;
-  /** Cloud voice language; the local voice is Japanese only. */
+  /** Fish Audio voice language. Applies from the next reply. */
   ttsLang: TtsLang;
-  /** Shown once when the cloud voice fails and the local one takes over. */
-  fallbackNotice: string | null;
   /** The preset line being said, if any. */
   presetKey: string | null;
-  /** Latest one-shot gesture for the rig; seq counts up per gesture. */
-  gesture: { name: GestureName; seq: number } | null;
+  /** Latest one-shot gesture for the rig; seq counts up per gesture.
+   * durationMs, when present, is the voice length the gesture track
+   * should span (fired again as the voice starts; see sayPreset). */
+  gesture: { name: GestureName; seq: number; durationMs?: number } | null;
+  /** Latest body action from a reply segment; seq counts up per action.
+   * durationMs is that sentence's voice length, as above. */
+  action: { name: ActionName; seq: number; durationMs?: number } | null;
   /** Idle actions and occasional idle lines (settings.idle). */
   idleOn: boolean;
   /** The current soul: name, greeting, persona, speaking style, ... The
@@ -91,13 +87,12 @@ export type TalkState = {
   character: CharacterSettings;
 };
 
-const FIRST_WAIT = language === "ja" ? 10_000 : 25_000; // ms for the first sentence's voice, from the reply's arrival
-const NEXT_WAIT = 8_000; // ms for each later sentence's
-const FIRST_WAIT_CLOUD = 22_000; // Fish usually answers in ~5s, sometimes much slower
-const NEXT_WAIT_CLOUD = 15_000;
-const SHOW_AFTER = 1_500; // ms without the voice until the sentence is shown ahead of it
+const FIRST_WAIT = 22_000; // ms for the first sentence's voice, from the reply's arrival; Fish usually answers in ~5s, sometimes much slower
+const NEXT_WAIT = 15_000; // ms for each later sentence's
+const SHOW_AFTER = 500; // ms without the voice until the subtitle is shown ahead of it
 const REPLAY_WAIT = 1_500; // ms when saying an old reply again: its files are there or gone
-const POLL_REPLY = 1_500;
+const POLL_REPLY = 400; // the first sentence's text gates everything, so ask often
+const STREAM_STALL = 10 * 60_000; // no new sentence for this long: the agent died mid-stream (research gaps are minutes, so this matches REPLY_TIMEOUT)
 // She may be off researching or doing a task before she answers, so the
 // wait is minutes, not seconds.
 const REPLY_TIMEOUT = 10 * 60_000;
@@ -105,12 +100,12 @@ const RESUME_WITHIN = 10 * 60_000; // a reply still due when the page opens is w
 const SESSION_KEY = "muse-talk-session";
 const REST_AFTER = 5_000; // ms after a reply until the face is neutral again
 
-// ms to read one character
-const READING_MS = { ja: 160, "zh-Hans": 160, en: 55, es: 55, ko: 120 }; // ja here: the subtitle is Traditional Chinese
+// ms to read one character of the Traditional Chinese subtitle
+const READING_MS = 160;
 
 /** How long to show a sentence that has no voice. */
 function readingTime(text: string): number {
-  return 600 + text.length * READING_MS[language];
+  return 600 + text.length * READING_MS;
 }
 
 class TalkStore {
@@ -127,12 +122,11 @@ class TalkStore {
     voiceSource: null,
     notice: null,
     needsTap: false,
-    voiceOn: hasVoice,
-    ttsEngine: "local",
+    voiceOn: true,
     ttsLang: "ja",
-    fallbackNotice: null,
     presetKey: null,
     gesture: null,
+    action: null,
     idleOn: true,
     character: characterDefaults,
   };
@@ -182,8 +176,6 @@ class TalkStore {
   async load() {
     if (this.opened) return;
     this.opened = true;
-    this.warm();
-    document.addEventListener("visibilitychange", this.warm);
     try {
       const stored = Number(localStorage.getItem(SESSION_KEY) ?? 0) || undefined;
       const { sessions, sessionId, turns, settings, character } = await api.getState({ sessionId: stored });
@@ -193,8 +185,7 @@ class TalkStore {
         sessions: sessions as SessionInfo[],
         sessionId,
         turns: turns as Turn[],
-        voiceOn: hasVoice && settings.voice !== "off",
-        ttsEngine: settings.ttsEngine === "cloud" ? "cloud" : "local",
+        voiceOn: settings.voice !== "off",
         ttsLang: settings.ttsLang === "zh" ? "zh" : "ja",
         idleOn: settings.idle !== "off",
         character,
@@ -207,10 +198,11 @@ class TalkStore {
     await this.resumeDue();
   }
 
-  /** If this session's last reply is still on its way, wait for it. */
+  /** If this session's last reply is still on its way — nothing yet, or
+   * only the streamed first sentence — wait for it. */
   private async resumeDue() {
     const last = this.state.turns.at(-1);
-    const due = last && last.dispatched && !last.segments;
+    const due = last && last.dispatched && (!last.segments || !last.repliedAt);
     if (due && this.state.mood === "idle" && Date.now() - Date.parse(last.createdAt) < RESUME_WITHIN) {
       const live = this.begin();
       this.set({ mood: "waiting", emotion: "thinking" });
@@ -278,13 +270,6 @@ class TalkStore {
     }
   }
 
-  /** Ask for the voice to be made ready; the server decides whether it is due. */
-  private warm = () => {
-    if (!hasVoice || document.visibilityState !== "visible") return;
-    api.warmVoice({}).catch(() => {
-      // Only a head start: without it, the first reply uses the spare voice.
-    });
-  };
 
   // ----- talking -----
 
@@ -294,7 +279,7 @@ class TalkStore {
     if (!userText || this.state.mood === "waiting") return;
     void this.unlock();
     const live = this.begin();
-    this.set({ mood: "waiting", emotion: "thinking", line: null, spoken: null, speakingTurn: null, notice: null, fallbackNotice: null, presetKey: null });
+    this.set({ mood: "waiting", emotion: "thinking", line: null, spoken: null, speakingTurn: null, notice: null, presetKey: null });
     try {
       const { turn: sent, session } = await api.talk({ text: userText, sessionId: this.state.sessionId ?? undefined });
       const turn = sent as Turn;
@@ -312,6 +297,14 @@ class TalkStore {
   }
 
   private async waitForReply(turnId: number, live: () => boolean) {
+    // The agent streams the reply: it saves just the first sentence
+    // (done=false, repliedAt null) and starts that sentence's voice in
+    // parallel, then writes the rest while sentence one plays. So the
+    // first segments to arrive start the speaking at once; say() keeps
+    // polling for the rest. Polling readVoice from here instead — the
+    // previous attempt — only spun up a privileged handler every
+    // 450ms through the whole wait for a file that cannot exist
+    // before the agent writes anything.
     const deadline = Date.now() + REPLY_TIMEOUT;
     while (Date.now() < deadline) {
       await sleep(POLL_REPLY);
@@ -320,12 +313,12 @@ class TalkStore {
       if (!reply) continue;
       const turn = reply.turn as Turn | null;
       if (!turn) break;
-      if (turn.segments) {
+      if (turn.segments?.length) {
         this.putTurn(turn);
         // She may have edited her own soul while answering; pick it up so
         // the nameplate and greeting follow without a reload.
         void this.refreshCharacter();
-        await this.say(turn, this.state.ttsEngine === "cloud" ? FIRST_WAIT_CLOUD : FIRST_WAIT);
+        await this.say(turn, FIRST_WAIT, live);
         return;
       }
     }
@@ -337,7 +330,6 @@ class TalkStore {
     const turn = this.state.turns.find((t) => t.id === turnId);
     if (!turn?.segments || this.state.mood === "waiting") return;
     void this.unlock();
-    this.set({ fallbackNotice: null });
     void this.say(turn, REPLAY_WAIT);
   }
 
@@ -359,18 +351,10 @@ class TalkStore {
     await api.setSetting({ key: "voice", value: on ? "on" : "off" });
   }
 
-  /** Switch between the local voice and the cloud one. The agent reads
-   * the setting when a reply starts, so it applies from the next reply;
-   * no reload needed. */
-  async setTtsEngine(engine: TtsEngine) {
-    this.set({ ttsEngine: engine, fallbackNotice: null });
-    await api.setSetting({ key: "ttsEngine", value: engine });
-    this.warmPresets();
-  }
 
-  /** Cloud voice language (the local voice stays Japanese). */
+  /** Fish Audio voice language. */
   async setTtsLang(lang: TtsLang) {
-    this.set({ ttsLang: lang, fallbackNotice: null });
+    this.set({ ttsLang: lang });
     await api.setSetting({ key: "ttsLang", value: lang });
     this.warmPresets();
   }
@@ -396,14 +380,12 @@ class TalkStore {
     return character;
   }
 
-  /** In cloud mode, synthesize the most-used preset lines ahead of time
-   * (cached files make later warms free). Local lines are bundled. */
+  /** Synthesize every preset line ahead of time — poke, idle and room
+   * lines alike — so no line is voiceless on first use (cached files
+   * make later warms free). */
   private warmPresets() {
-    if (this.state.ttsEngine !== "cloud" || !this.state.voiceOn) return;
-    const core = ["head-1", "face-1", "body-1", "drag-1", "land-1", "idle-braid", "idle-yawn", "rapid-1"]
-      .map((key) => presetLine(key))
-      .filter((l): l is PresetLine => !!l);
-    void warmPresetVoices(core, this.state.ttsEngine, this.state.ttsLang);
+    if (!this.state.voiceOn) return;
+    void warmPresetVoices(PRESET_LINES, this.state.ttsLang);
   }
 
   /** Fire a gesture alone (a poke while she is mid-reply, or on voice
@@ -413,8 +395,9 @@ class TalkStore {
   }
 
   private gestureSeq = 0;
-  private fireGesture(name: GestureName) {
-    this.set({ gesture: { name, seq: ++this.gestureSeq } });
+  private actionSeq = 0;
+  private fireGesture(name: GestureName, durationMs?: number) {
+    this.set({ gesture: { name, seq: ++this.gestureSeq, ...(durationMs ? { durationMs } : {}) } });
   }
 
   /** Whether a preset line may start now: never over a reply. */
@@ -422,10 +405,11 @@ class TalkStore {
     return this.state.mood === "idle" || (this.state.mood === "speaking" && this.state.speakingTurn === null);
   }
 
-  /** Say a preset line (poke / drag / land / idle) with its gesture.
+  /** Say a preset line (poke / drag / land / idle) with the gesture that
+   * fits its words (the line's own, unless the caller overrides it).
    * The subtitle shows at once; the voice follows the
-   * current source/language settings. Returns whether it started. */
-  sayPreset(line: PresetLine, gesture?: GestureName): boolean {
+   * current voice language. Returns whether it started. */
+  sayPreset(line: PresetLine, gesture: GestureName = line.gesture): boolean {
     if (!this.presetFree()) return false;
     void this.unlock();
     const live = this.begin();
@@ -434,25 +418,35 @@ class TalkStore {
       emotion: line.emotion,
       presetKey: line.key,
       line: line.text,
-      spoken: this.state.ttsEngine === "cloud" && this.state.ttsLang === "zh" ? null : line.spoken,
+      spoken: this.state.ttsLang === "zh" ? null : line.spoken,
       speakingTurn: null,
       voiceSource: null,
       notice: null,
     });
-    if (gesture) this.fireGesture(gesture);
+    // The body reacts at once, before the voice length is known. As the
+    // voice starts, the gesture fires again carrying its length: the
+    // engine re-warps the playing track so what is left of it spans the
+    // sentence (or restarts it warped when the voice was slow to arrive,
+    // e.g. a line synthesizing for the first time), so the
+    // movement neither ends mid-line nor lingers after it.
+    this.fireGesture(gesture);
     void (async () => {
       const buffer = this.state.voiceOn
-        ? await presetBuffer(line, this.state.ttsEngine, this.state.ttsLang, 14_000, live)
+        ? await presetBuffer(line, this.state.ttsLang, 14_000, live)
         : null;
       if (!live()) return;
       if (buffer && audioReady()) {
-        this.set({ voiceSource: this.state.ttsEngine === "cloud" ? "cloud" : "irodori" });
-        await playBuffer(buffer);
+        this.set({ voiceSource: "cloud" });
+        await playBuffer(buffer, () => {
+          if (live()) this.fireGesture(gesture, buffer.duration * 1000);
+        });
       } else {
         this.set({ voiceSource: "text" });
-        await sleep(Math.max(1500, readingTime(line.text)));
+        const readingMs = Math.max(1500, readingTime(line.text));
+        this.fireGesture(gesture, readingMs);
+        await sleep(readingMs);
       }
-      if (live()) this.rest(2600);
+      if (live()) this.rest(1400);
     })();
     return true;
   }
@@ -463,7 +457,9 @@ class TalkStore {
     if (!this.presetFree()) return false;
     const live = this.begin();
     this.set({ mood: "idle", emotion: args.emotion, presetKey: null, voiceSource: null });
-    this.fireGesture(args.gesture);
+    // The track spans the whole idle window, so the pose and the emotion
+    // hold end together instead of the body settling early.
+    this.fireGesture(args.gesture, args.durationMs);
     void (async () => {
       await sleep(args.durationMs);
       if (live()) this.rest(400);
@@ -486,29 +482,91 @@ class TalkStore {
 
   // ----- saying a reply -----
 
-  private async say(turn: Turn, firstWait: number) {
-    const segments = turn.segments ?? [];
-    const live = this.begin();
+  private async say(
+    turn: Turn,
+    firstWait: number,
+    // A fresh reply continues the waiting run; a replay begins anew.
+    waitingLive?: () => boolean,
+  ) {
+    // A streamed reply arrives in two batches: the first sentence
+    // alone (repliedAt still null), then the whole reply. `known`
+    // grows as batches land; the loop below says each sentence as
+    // soon as its text and voice are both here, and waits — thinking
+    // face, last subtitle up — for the rest instead of holding the
+    // first sentence hostage to the whole reply. A reply saved in
+    // one batch (repliedAt set) plays exactly as before.
+    const known: Segment[] = [...(turn.segments ?? [])];
+    let done = turn.repliedAt !== null;
+    let lastBatchAt = Date.now();
+    const live = waitingLive ?? this.begin();
     this.set({ presetKey: null });
-    const voiceOf = replyVoice(turn.id, segments, live, this.state.ttsEngine, () =>
-      live() && this.set({ fallbackNotice: words.cloudFailed }),
-    );
-    const fetch = (index: number, wait: number) => (this.state.voiceOn ? voiceOf(index, wait) : null);
+    // replyVoice reads known[index] when called, so it sees batches
+    // appended after it was created.
+    const voiceOf = replyVoice(turn.id, known, live);
+    const nextWait = NEXT_WAIT;
+    const fetch = (index: number, wait: number): Promise<Voice | null> =>
+      this.state.voiceOn ? voiceOf(index, wait) : Promise.resolve(null);
 
-    let next = fetch(0, firstWait);
-    for (const [index, segment] of segments.entries()) {
-      const show = (source: VoiceSource | null) =>
+    if (!done) {
+      void (async () => {
+        while (live() && !done) {
+          await sleep(POLL_REPLY);
+          const reply = await api.getTurn({ turnId: turn.id }).catch(() => null);
+          if (!live()) return;
+          const fresh = reply?.turn as Turn | null | undefined;
+          if (!fresh) continue;
+          this.putTurn(fresh);
+          const segments = fresh.segments ?? [];
+          if (segments.length > known.length) {
+            known.push(...segments.slice(known.length));
+            lastBatchAt = Date.now();
+          }
+          if (fresh.repliedAt) done = true;
+        }
+      })();
+    }
+
+    let next: Promise<Voice | null> | null = fetch(0, firstWait);
+    let lastSource: VoiceSource | null = null;
+    for (let index = 0; ; index++) {
+      while (index >= known.length) {
+        if (done || !live()) break;
+        if (Date.now() - lastBatchAt > STREAM_STALL) {
+          done = true; // the agent died mid-stream; what was said stands
+          break;
+        }
+        // Between batches she is still writing (or researching):
+        // thinking face over the last subtitle, not a frozen smile.
+        if (index > 0) this.set({ mood: "speaking", emotion: "thinking", speakingTurn: turn.id });
+        await sleep(250);
+      }
+      if (!live()) return;
+      const segment = known[index];
+      if (!segment) break;
+      const show = (source: VoiceSource | null, durationMs?: number) => {
+        // Body action starts with the voice, like the emotion, and its
+        // track time-warps to span this sentence's voice length.
+        if (segment.action) {
+          this.set({
+            action: {
+              name: segment.action,
+              seq: ++this.actionSeq,
+              ...(durationMs ? { durationMs } : {}),
+            },
+          });
+        }
         this.set({
           mood: "speaking",
           emotion: segment.emotion,
           line: segment.text,
-          // Chinese cloud speech reads the subtitle, so the Japanese
+          // Chinese speech reads the subtitle, so the Japanese
           // kana mouth shapes would be wrong; the mouth follows volume.
-          spoken: this.state.ttsEngine === "cloud" && this.state.ttsLang === "zh" ? null : (segment.spoken ?? null),
+          spoken: this.state.ttsLang === "zh" ? null : (segment.spoken ?? null),
           speakingTurn: turn.id,
           voiceSource: source,
           notice: null,
         });
+      };
       // While the voice is still being made, only the subtitle may appear
       // early; the emotion/gesture wait for the audio itself, holding the
       // previous sentence's emotion (or the waiting face) meanwhile.
@@ -516,11 +574,33 @@ class TalkStore {
         () => live() && this.set({ line: segment.text, speakingTurn: turn.id, notice: null }),
         SHOW_AFTER,
       );
-      const voice = await next;
+      let voice = await next;
       clearTimeout(early);
       if (!live()) return;
-      // The next sentence's voice is fetched while this one plays.
-      next = index + 1 < segments.length ? fetch(index + 1, this.state.ttsEngine === "cloud" ? NEXT_WAIT_CLOUD : NEXT_WAIT) : null;
+      // A prefetch that came back empty (cap ran out before the file
+      // landed) falls through to the ordinary fetch.
+      if (!voice && this.state.voiceOn && index > 0) voice = await fetch(index, nextWait);
+      if (!live()) return;
+      lastSource = voice?.source ?? null;
+      // The next sentence's voice is fetched while this one plays. If
+      // its text has not landed yet, poll for the file itself — the
+      // agent starts the rest's voice in parallel with saving it, so
+      // the file can beat the text here. Once a sentence has gone to
+      // text (its voice did not come), later sentences are still
+      // fetched when their turn comes.
+      if (this.state.voiceOn && lastSource !== "text") {
+        next =
+          index + 1 < known.length
+            ? fetch(index + 1, nextWait)
+            : done
+              ? null
+              : prefetchVoice(turn.id, index + 1, live, 25_000);
+      } else {
+        // No prefetch on the text path; if the next text has not
+        // landed, leave next empty and fetch it when its turn comes
+        // (fetching now would read a segment that does not exist yet).
+        next = index + 1 < known.length ? fetch(index + 1, nextWait) : null;
+      }
       if (voice?.buffer && !audioReady()) await this.tap();
       if (!live()) return;
       const buffer = this.state.voiceOn ? (voice?.buffer ?? null) : null;
@@ -528,13 +608,15 @@ class TalkStore {
         // Emotion, subtitle and mouth shapes all start from the audio's
         // scheduled start (minus a 100ms anticipation), so a late voice
         // never leaves the gesture ahead of or behind the speech.
-        await playBuffer(buffer, () => live() && show(voice?.source ?? null));
+        await playBuffer(buffer, () => live() && show(voice?.source ?? null, buffer.duration * 1000));
       } else {
-        show("text");
-        await sleep(readingTime(segment.text));
+        const readingMs = readingTime(segment.text);
+        show("text", readingMs);
+        await sleep(readingMs);
       }
       if (!live()) return;
     }
+    done = true; // stop the batch poller
     this.rest();
   }
 

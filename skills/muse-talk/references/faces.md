@@ -15,7 +15,7 @@ Keep the sources in `/home/hatch/muse-talk-data/<id>/faces-src/`, so that one ex
 
 If the user attached an image, pass it as the reference. Ask for a calm face, looking straight ahead, the whole head
 with some margin, on a plain single-color background. Write the character's features out in words as well; the model
-keeps them better that way. Example (逆瀬川ちゃん's):
+keeps them better that way. Example:
 
 ```text
 Use the attached image as the character reference. Draw the same original character: a girl with long silver-white twin tails tied with black ribbons, straight bangs, a small gold heart-shaped hair clip on the left side of her bangs, blue eyes, a black choker with a small bow, and a black top. Keep the same flat anime illustration style with clean lines and soft cel shading.

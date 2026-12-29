@@ -1,35 +1,233 @@
 [
-{"key":"head-1","emotion":"happy","text":"哦 摸頭可以","spoken":"あ、頭なでるの、いいよ"},
-{"key":"head-2","emotion":"shy","text":"感覺有點舒服 www","spoken":"なんか気持ちいい"},
-{"key":"head-3","emotion":"happy","text":"再摸一下也可以","spoken":"もう一回なでてもいいよ"},
-{"key":"face-1","emotion":"surprised","text":"欸 戳臉幹嘛","spoken":"え、ほっぺつつくの"},
-{"key":"face-2","emotion":"shy","text":"臉會變形啦","spoken":"顔、変形しちゃう"},
-{"key":"face-3","emotion":"troubled","text":"好啦好啦 別戳了","spoken":"はいはい、もうやめて"},
-{"key":"body-1","emotion":"surprised","text":"哦 嚇到","spoken":"あ、びっくりした"},
-{"key":"body-2","emotion":"troubled","text":"幹嘛啦 突然戳我","spoken":"なに、急につつくの"},
-{"key":"body-3","emotion":"laugh","text":"超癢的 www","spoken":"くすぐったい"},
-{"key":"drag-1","emotion":"surprised","text":"欸欸欸 放我下來","spoken":"えええ、下ろして"},
-{"key":"drag-2","emotion":"troubled","text":"要掉下去了啦","spoken":"落ちちゃうって"},
-{"key":"hold-1","emotion":"troubled","text":"還不放嗎 手不酸嗎","spoken":"まだ下ろさないの、手疲れない"},
-{"key":"land-1","emotion":"happy","text":"哦 落地了","spoken":"あ、着地した"},
-{"key":"land-2","emotion":"shy","text":"感覺心臟還在跳","spoken":"まだドキドキしてる"},
-{"key":"land-3","emotion":"angry","text":"下次先講一聲啦","spoken":"次は先に言って"},
-{"key":"idle-braid","emotion":"neutral","text":"頭髮有點亂 整理一下","spoken":"髪、ちょっと整える"},
-{"key":"idle-yawn","emotion":"sleepy","text":"有點想睡了","spoken":"ちょっと眠くなってきた"},
-{"key":"idle-stretch","emotion":"happy","text":"伸個懶腰","spoken":"のびー"},
-{"key":"idle-quiet","emotion":"thinking","text":"感覺今天很安靜","spoken":"今日は静かだね"},
-{"key":"idle-hum","emotion":"happy","text":"嗯哼哼","spoken":"ふんふんふん"},
-{"key":"idle-ask","emotion":"neutral","text":"在想什麼嗎","spoken":"何考えてるの"},
-{"key":"rapid-1","emotion":"angry","text":"欸 戳太多次了啦","spoken":"ちょっと、つつきすぎ"},
-{"key":"rapid-2","emotion":"angry","text":"真的要生氣了哦","spoken":"本当に怒るよ"},
-{"key":"room-window-day","emotion":"happy","text":"外面超亮的 感覺適合出門","spoken":"外、明るいね。出かけるのにいい感じ"},
-{"key":"room-window-evening","emotion":"happy","text":"傍晚了 天空顏色超好看","spoken":"夕方だね。空の色、きれい"},
-{"key":"room-window-night","emotion":"sleepy","text":"外面都暗了 感覺該休息了","spoken":"外、もう暗いね。休む時間かも"},
-{"key":"room-bed-1","emotion":"sleepy","text":"床感覺超軟的 躺一下嗎","spoken":"ベッド、ふかふかだよ。ちょっと寝る"},
-{"key":"room-bed-2","emotion":"shy","text":"貓還在睡 不要吵醒牠","spoken":"猫、まだ寝てる。起こさないでね"},
-{"key":"room-desk-3","emotion":"thinking","text":"書桌有點亂 感覺該整理了","spoken":"机、ちょっと散らかってる。片付けないと"},
-{"key":"room-desk-2","emotion":"happy","text":"坐下來 感覺可以做點事","spoken":"座って、何かしようか"},
-{"key":"room-shelf-1","emotion":"happy","text":"書架上的東西我都記得哦","spoken":"棚のもの、全部覚えてるよ"},
-{"key":"room-shelf-2","emotion":"thinking","text":"感覺很久沒整理書架了","spoken":"棚、しばらく整理してない気がする"},
-{"key":"room-done-1","emotion":"happy","text":"可以 做完一項了","spoken":"いいね、一つ終わった"}
+  {
+    "key": "head-1",
+    "emotion": "happy",
+    "gesture": "pat",
+    "text": "哦 摸頭可以",
+    "spoken": "あ、頭なでるの、いいよ"
+  },
+  {
+    "key": "head-2",
+    "emotion": "shy",
+    "gesture": "melt",
+    "text": "感覺有點舒服 www",
+    "spoken": "なんか気持ちいい"
+  },
+  {
+    "key": "head-3",
+    "emotion": "happy",
+    "gesture": "nod",
+    "text": "再摸一下也可以",
+    "spoken": "もう一回なでてもいいよ"
+  },
+  {
+    "key": "face-1",
+    "emotion": "surprised",
+    "gesture": "startle",
+    "text": "欸 戳臉幹嘛",
+    "spoken": "え、ほっぺつつくの"
+  },
+  {
+    "key": "face-2",
+    "emotion": "shy",
+    "gesture": "cheeks",
+    "text": "臉會變形啦",
+    "spoken": "顔、変形しちゃう"
+  },
+  {
+    "key": "face-3",
+    "emotion": "troubled",
+    "gesture": "pushaway",
+    "text": "好啦好啦 別戳了",
+    "spoken": "はいはい、もうやめて"
+  },
+  {
+    "key": "body-1",
+    "emotion": "surprised",
+    "gesture": "startle",
+    "text": "哦 嚇到",
+    "spoken": "あ、びっくりした"
+  },
+  {
+    "key": "body-2",
+    "emotion": "troubled",
+    "gesture": "pushaway",
+    "text": "幹嘛啦 突然戳我",
+    "spoken": "なに、急につつくの"
+  },
+  {
+    "key": "body-3",
+    "emotion": "laugh",
+    "gesture": "tickle",
+    "text": "超癢的 www",
+    "spoken": "くすぐったい"
+  },
+  {
+    "key": "drag-1",
+    "emotion": "surprised",
+    "gesture": "flail",
+    "text": "欸欸欸 放我下來",
+    "spoken": "えええ、下ろして"
+  },
+  {
+    "key": "drag-2",
+    "emotion": "troubled",
+    "gesture": "flail",
+    "text": "要掉下去了啦",
+    "spoken": "落ちちゃうって"
+  },
+  {
+    "key": "hold-1",
+    "emotion": "troubled",
+    "gesture": "dangle",
+    "text": "還不放嗎 手不酸嗎",
+    "spoken": "まだ下ろさないの、手疲れない"
+  },
+  {
+    "key": "land-1",
+    "emotion": "happy",
+    "gesture": "balance",
+    "text": "哦 落地了",
+    "spoken": "あ、着地した"
+  },
+  {
+    "key": "land-2",
+    "emotion": "shy",
+    "gesture": "heartbeat",
+    "text": "感覺心臟還在跳",
+    "spoken": "まだドキドキしてる"
+  },
+  {
+    "key": "land-3",
+    "emotion": "troubled",
+    "gesture": "scold",
+    "text": "先講一聲啦",
+    "spoken": "先に言ってよ"
+  },
+  {
+    "key": "idle-braid",
+    "emotion": "neutral",
+    "gesture": "braid",
+    "text": "頭髮有點亂 整理一下",
+    "spoken": "髪、ちょっと整える"
+  },
+  {
+    "key": "idle-yawn",
+    "emotion": "sleepy",
+    "gesture": "yawn",
+    "text": "有點想睡了",
+    "spoken": "ちょっと眠くなってきた"
+  },
+  {
+    "key": "idle-stretch",
+    "emotion": "happy",
+    "gesture": "stretch",
+    "text": "伸個懶腰",
+    "spoken": "のびー"
+  },
+  {
+    "key": "idle-quiet",
+    "emotion": "thinking",
+    "gesture": "think",
+    "text": "感覺今天很安靜",
+    "spoken": "今日は静かだね"
+  },
+  {
+    "key": "idle-hum",
+    "emotion": "happy",
+    "gesture": "sway",
+    "text": "嗯哼哼",
+    "spoken": "ふんふんふん"
+  },
+  {
+    "key": "idle-ask",
+    "emotion": "neutral",
+    "gesture": "ask",
+    "text": "在想什麼嗎",
+    "spoken": "何考えてるの"
+  },
+  {
+    "key": "rapid-1",
+    "emotion": "angry",
+    "gesture": "pushaway",
+    "text": "欸 戳太多次了啦",
+    "spoken": "ちょっと、つつきすぎ"
+  },
+  {
+    "key": "rapid-2",
+    "emotion": "angry",
+    "gesture": "scold",
+    "text": "真的要生氣了哦",
+    "spoken": "本当に怒るよ"
+  },
+  {
+    "key": "room-window-day",
+    "emotion": "happy",
+    "gesture": "point",
+    "text": "外面超亮的 感覺適合出門",
+    "spoken": "外、明るいね。出かけるのにいい感じ"
+  },
+  {
+    "key": "room-window-evening",
+    "emotion": "happy",
+    "gesture": "clasp",
+    "text": "傍晚了 天空顏色超好看",
+    "spoken": "夕方だね。空の色、きれい"
+  },
+  {
+    "key": "room-window-night",
+    "emotion": "sleepy",
+    "gesture": "yawn",
+    "text": "外面都暗了 感覺該休息了",
+    "spoken": "外、もう暗いね。休む時間かも"
+  },
+  {
+    "key": "room-bed-1",
+    "emotion": "sleepy",
+    "gesture": "yawn",
+    "text": "床感覺超軟的 躺一下嗎",
+    "spoken": "ベッドふかふかだよ、ちょっと寝る？"
+  },
+  {
+    "key": "room-bed-2",
+    "emotion": "shy",
+    "gesture": "shush",
+    "text": "噓 房間裡好安靜",
+    "spoken": "しーっ、部屋、静かだね"
+  },
+  {
+    "key": "room-desk-3",
+    "emotion": "thinking",
+    "gesture": "tidy",
+    "text": "書桌有點亂 感覺該整理了",
+    "spoken": "机、ちょっと散らかってる。片付けないと"
+  },
+  {
+    "key": "room-desk-2",
+    "emotion": "happy",
+    "gesture": "nod",
+    "text": "坐下來 感覺可以做點事",
+    "spoken": "座って何かしようかな"
+  },
+  {
+    "key": "room-shelf-1",
+    "emotion": "happy",
+    "gesture": "point",
+    "text": "書架上的東西我都記得哦",
+    "spoken": "棚のもの、全部覚えてるよ"
+  },
+  {
+    "key": "room-shelf-2",
+    "emotion": "thinking",
+    "gesture": "think",
+    "text": "感覺很久沒整理書架了",
+    "spoken": "棚、しばらく整理してない気がする"
+  },
+  {
+    "key": "room-done-1",
+    "emotion": "happy",
+    "gesture": "clasp",
+    "text": "可以 做完一項了",
+    "spoken": "いいね、一つ終わった"
+  }
 ]

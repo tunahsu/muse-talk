@@ -1,5 +1,4 @@
-// Where utterances start and end, by the level of the audio. The rules and the
-// numbers are chibi-runtime's Listener's, which cuts for chibi-asr.
+// Where utterances start and end, by the level of the audio.
 export const RATE = 16000;
 export const BLOCK = 1024; // 64 ms
 

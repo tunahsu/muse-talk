@@ -271,7 +271,7 @@ export const CSS = `
 .stage { position: relative; isolation: isolate; min-height: 0; }
 .figure {
   position: fixed; top: var(--fig-top, 16dvh); left: 50%; z-index: 1;
-  height: var(--fig-h, 82dvh); aspect-ratio: 1328 / 2004;
+  height: var(--fig-h, 82dvh); aspect-ratio: 1728 / 2304;
   /* Dragging (Stage.tsx) moves the whole figure rigidly: --drag-x/y is
      the spring offset from home, --drag-rot the dangle about the grab
      point (--grab-x/y). Head, neck and body never move against each
@@ -284,8 +284,8 @@ export const CSS = `
   cursor: grab;
   -webkit-user-select: none; user-select: none;
   -webkit-touch-callout: none;
-  /* One rig-canvas unit (the rig is 1328x2004) in px, for JS transforms. */
-  --rig-u: calc(100cqh / 2004);
+  /* One rig-canvas unit (the rig is 1728x2304) in px, for JS transforms. */
+  --rig-u: calc(100cqh / 2304);
 }
 .figure.is-dragging { z-index: 5; cursor: grabbing; transition: none; }
 /* A panel opening slides her aside and shrinks her a little, so she
@@ -300,14 +300,41 @@ export const CSS = `
 }
 .is-waiting .halo { animation: think 2.4s ease-in-out infinite; }
 @keyframes think { 50% { opacity: 0.8; transform: scale(1.05); } }
-/* The layered rig: parts positioned in % of the 1328x2004 canvas, moved by
-   transform/opacity only from rig.tsx. */
-.rig { position: absolute; inset: 0; transform-origin: 50% 100%; will-change: transform; }
+/* The FK rig: a canvas (engine.ts) filling the figure box; the
+   45-slot FK layers render inside it in fixed Z-Order. The img rule is only the
+   no-Canvas2D static fallback stack. */
+.rig { position: absolute; inset: 0; }
+.rig canvas { display: block; }
 .rig img {
   position: absolute; height: auto; pointer-events: none;
   -webkit-user-select: none; user-select: none; -webkit-user-drag: none;
-  will-change: transform, opacity;
 }
+/* Collapsible joint debug drawer: a small sticker tab on her left,
+   opening a paper panel of sliders + action buttons. */
+.rig-debug { position: absolute; left: max(4px, calc(50% - 50vw + 8px)); top: 34%; z-index: 6; pointer-events: none; }
+.rig-debug-toggle {
+  pointer-events: auto; writing-mode: vertical-rl; letter-spacing: 0.2em;
+  padding: 10px 5px; border: 2px solid #fff; border-radius: 12px;
+  background: var(--pink-soft, #f7c8dc); color: #7a2c4e; font-size: 12px;
+  font-weight: 700; box-shadow: 0 3px 10px rgba(160, 40, 90, 0.3); cursor: pointer;
+}
+.rig-debug-drawer {
+  pointer-events: auto; position: absolute; left: 34px; top: -30px;
+  width: min(270px, 72vw); max-height: 62dvh; overflow-y: auto;
+  padding: 12px; border: 2px solid #fff; border-radius: 16px;
+  background: rgba(255, 248, 251, 0.96); color: #6b3550;
+  box-shadow: 0 10px 28px rgba(120, 30, 70, 0.35); font-size: 13px;
+}
+.rig-debug-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.rig-debug-actions button, .rig-debug-row button {
+  border: 1.5px solid #f2a7c3; border-radius: 999px; background: #fff;
+  color: #a03a68; padding: 4px 10px; font-size: 12.5px; font-weight: 700; cursor: pointer;
+}
+.rig-debug-actions button:active, .rig-debug-row button:active { background: #ffe3ef; }
+.rig-debug-row { display: grid; grid-template-columns: 52px 1fr 40px; align-items: center; gap: 8px; padding: 3px 0; }
+.rig-debug-row input[type="range"] { width: 100%; accent-color: #e45d93; }
+.rig-debug-row button { padding: 2px 4px; font-size: 11.5px; }
+.rig-debug-row button:disabled { opacity: 0.35; }
 /* Hearts that float up when her head is patted. */
 .heart {
   position: absolute; z-index: 3; width: 22px; height: 22px; margin: -11px 0 0 -11px;

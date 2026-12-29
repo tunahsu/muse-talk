@@ -4,10 +4,10 @@
 import { actionFields } from "@hatch/space-sdk/fields" with { type: "macro" };
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Actions } from "../../../server/src/actions";
-import { hasVoice, joinSentences } from "../../../server/src/talk";
+import { joinSentences } from "../../../server/src/talk";
 import { api } from "../api";
 import { faceOf } from "../core/faces";
-import { talk, type CharacterSettings, type TalkState, type TtsEngine, type TtsLang, type Turn } from "../core/talk";
+import { talk, type CharacterSettings, type TalkState, type TtsLang, type Turn } from "../core/talk";
 import { text, withReason } from "../core/text";
 import { ICONS } from "./icons";
 import { SCENE_CHOICES, type SceneChoice } from "./scene";
@@ -446,7 +446,6 @@ function ClearHistory() {
 
 export function SettingsPanel({
   voiceOn,
-  ttsEngine,
   ttsLang,
   idleOn,
   scene,
@@ -454,7 +453,6 @@ export function SettingsPanel({
   onClose,
 }: {
   voiceOn: boolean;
-  ttsEngine: TtsEngine;
   ttsLang: TtsLang;
   idleOn: boolean;
   scene: SceneChoice;
@@ -463,49 +461,31 @@ export function SettingsPanel({
 }) {
   return (
     <Panel title={text.settings} onClose={onClose}>
-      {hasVoice && (
-        <div className="setting inline">
-          <div>
-            <h3>{text.voice}</h3>
-            <p>{text.voiceNote}</p>
-          </div>
-          <button
-            role="switch"
-            className="switch"
-            aria-checked={voiceOn}
-            aria-label={text.voice}
-            onClick={() => void talk.setVoice(!voiceOn)}
-          />
+      <div className="setting inline">
+        <div>
+          <h3>{text.voice}</h3>
+          <p>{text.voiceNote}</p>
         </div>
-      )}
-      {hasVoice && (
-        <div className="setting">
-          <h3>{text.ttsEngine}</h3>
-          <p>{text.ttsEngineNote}</p>
-          <div className="segments segments-2" role="group" aria-label={text.ttsEngine}>
-            <button aria-pressed={ttsEngine === "local"} onClick={() => void talk.setTtsEngine("local")}>
-              {text.ttsLocal}
-            </button>
-            <button aria-pressed={ttsEngine === "cloud"} onClick={() => void talk.setTtsEngine("cloud")}>
-              {text.ttsCloud}
-            </button>
-          </div>
+        <button
+          role="switch"
+          className="switch"
+          aria-checked={voiceOn}
+          aria-label={text.voice}
+          onClick={() => void talk.setVoice(!voiceOn)}
+        />
+      </div>
+      <div className="setting">
+        <h3>{text.ttsLang}</h3>
+        <p>{text.ttsLangNote}</p>
+        <div className="segments segments-2" role="group" aria-label={text.ttsLang}>
+          <button aria-pressed={ttsLang === "zh"} onClick={() => void talk.setTtsLang("zh")}>
+            {text.langZh}
+          </button>
+          <button aria-pressed={ttsLang === "ja"} onClick={() => void talk.setTtsLang("ja")}>
+            {text.langJa}
+          </button>
         </div>
-      )}
-      {hasVoice && (
-        <div className="setting" style={ttsEngine === "cloud" ? undefined : { opacity: 0.55 }}>
-          <h3>{text.ttsLang}</h3>
-          <p>{text.ttsLangNote}</p>
-          <div className="segments segments-2" role="group" aria-label={text.ttsLang}>
-            <button aria-pressed={ttsLang === "zh"} onClick={() => void talk.setTtsLang("zh")}>
-              {text.langZh}
-            </button>
-            <button aria-pressed={ttsLang === "ja"} onClick={() => void talk.setTtsLang("ja")}>
-              {text.langJa}
-            </button>
-          </div>
-        </div>
-      )}
+      </div>
       <div className="setting inline">
         <div>
           <h3>{text.idleActions}</h3>

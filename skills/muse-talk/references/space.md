@@ -1,80 +1,71 @@
-# Building the space
+# Building the Space
 
-Make a TypeScript space with your usual space tools, named after `character.json`'s `title` (「逆瀬川ちゃんと話す」).
-Its folder is `/home/hatch/workspace/ts-spaces/<slug>/` (below, `<space>`). Then lay the template over it, as follows.
-Build and publish only with your space tools.
+Create a TypeScript fullstack Space named after your character (e.g. 「和小葵聊天」) at `/home/hatch/workspace/ts-spaces/<slug>/` (referred to below as `<space>`). Build and publish only through your Space tools.
 
-## 1. Files
+## 1. Files to Copy
 
-`T` is `/home/hatch/muse-talk/template`.
+Let `R` = `/home/hatch/muse-talk` and `T` = `$R/template`.
 
-| From `T/` | To `<space>/` | Kind |
+| Source | Destination in `<space>` | Kind |
 |---|---|---|
-| `server/src/actions.ts`, `privileged.ts`, `schema.ts`, `talk.ts` | `server/src/` (replace) | core |
-| `server/src/character.json` | `server/src/` | the user's (write it for this character) |
-| `drizzle/0002_muse_talk.sql` | `drizzle/`, as the migration after the scaffold's own, with its journal entry | core |
-| `client/build.mjs` | `client/build.mjs` (replace) | core |
-| `client/src/App.tsx`, `Widget.tsx` | `client/src/` (replace) | core |
-| `client/src/core/` | `client/src/core/` | core |
-| `client/src/skin/` | `client/src/skin/` | the user's (the look) |
-| (generated, not in repo) | `client/src/character/faces/` (the ten faces you made, faces.md) | the user's |
-| (generated, not in repo) | `client/src/skin/assets/` + `assets/rig/` (backgrounds + layers you made, live2d.md) | the user's |
-| (generated, not in repo) | `client/src/core/assets/preset/` (preset-line mp3s you synthesized, voice.md) |
-| `client/assets-required.json` | `client/assets-required.json` (the generated-asset manifest) | core |
+| `T/server/src/actions.ts`, `privileged.ts`, `schema.ts`, `talk.ts` | `server/src/` (replace) | core |
+| `T/server/src/character.json` | `server/src/` (edit for this character) | user |
+| `T/server/src/fish-voice.example.json` | `server/src/fish-voice.json` (fill IDs only, NO `apiKey`) | user |
+| `T/drizzle/0002_muse_talk.sql` | `drizzle/` (with journal entry) | core |
+| `T/client/build.mjs`, `assets-required.json` | `client/` (replace) | core |
+| `T/client/src/App.tsx`, `core/` | `client/src/` (replace) | core |
+| `T/client/src/skin/` (`Skin.tsx`, `Stage.tsx`, `Composer.tsx`, `panels.tsx`, `scene.tsx`, `style.ts`, `icons.tsx`, `engine.ts`, `rig.tsx`, `rig-data.ts`) | `client/src/skin/` | look / rig |
+| `R/scripts/fish-reply.py`, `R/scripts/preset-voice.py` | `<space>/scripts/` | core |
+| (generated, `faces.md`) | `client/src/character/faces/*.webp` (10 files) | user |
+| (generated, `skin.md`) | `client/src/skin/assets/{day,evening,night}-{portrait,landscape}.webp` (6 files) | user |
+| (generated, `live2d.md` + `build-rig.py`) | `client/src/skin/assets/rig/*.webp` + auto-generated `rig-data.ts` | user |
 
-Keep the scaffold's `main.tsx`, `api.ts`, `theme.css`, `index.html` and `spaceTarget.ts`. The template imports `./api`
-(`createActionClient<typeof Actions>()`) and expects `main.tsx` to render `App` (and `Widget` for `#hatch_view=widget`).
+Keep the scaffold's `main.tsx`, `api.ts`, `theme.css`, `index.html` (update `<title>`), and `spaceTarget.ts`. `main.tsx` must keep both `className="hatch-space-root"` and `data-hatch-space-root`.
 
-## 2. What the scaffold needs added
+## 2. Dependencies (`package.json`)
 
-- `package.json`: add `"chibi-runtime": "0.4.0"` and `"onnxruntime-web": "1.31.1"` to `dependencies`, whatever the
-  language. (They may be recorded as `file:` paths; either works.) After installing, check that `<space>/node_modules/chibi-runtime/js/tts.mjs` exists: the handler imports it from
-  there by file URL, because bundling chibi-runtime into `server/dist` loses its wasm.
-- A type declaration for images, if the scaffold has none, e.g. in `client/src/globals.d.ts`:
-  `declare module "*.webp" { const src: string; export default src; }`
-- `space.json`: give the space a description such as 「<name>と、声で話せるスペース」, in the character's language. If the scaffold declares widgets,
-  keep them; `Widget.tsx` draws the face with the last reply.
+Ensure these dependencies are installed (no local TTS runtime packages, no local `file:` paths, no unused `recharts`):
+- `@hatch/space-sdk`
+- `@tanstack/react-query`
+- `drizzle-orm`
+- `onnxruntime-web` (`1.31.1`)
+- `react` (`19.2.5`) / `react-dom` (`19.2.5`)
 
-## 3. character.json
+See `template/package.example.json` and `template/space.example.json` for reference.
 
-Write it for this character (see SKILL.md for the fields). `install.spaceDir` must be `<space>` exactly: the reply's
-task runs `speak-reply.py --config <space>/server/src/character.json`, and the script writes the voice under
-`<space>/shared/voice/`. `install.repoDir` is `/home/hatch/muse-talk`.
+## 3. Configuration
 
-## 4. Folders and models the handler reads
+1. Write `<space>/server/src/character.json`:
+   - `name`, `title`, `firstPerson`, `userName`, `greeting`, `persona`, `speakingStyle`
+   - `install.spaceDir`: must match `<space>` **exactly** (used by `replyPrompt` and `requestPresetVoices` to invoke `<space>/scripts/fish-reply.py` and `preset-voice.py`).
+2. Write `<space>/server/src/fish-voice.json`:
+   - `{ "model": "s3-pro", "referenceIdJa": "...", "referenceIdZh": "..." }` — **never add an `apiKey` field**.
+3. Create runtime audio folder: `mkdir -p <space>/shared/voice`.
+4. Ensure `custom.fish-audio` connector is configured (`tts:write` permission).
 
+## 4. Pre-build Asset Check & Build Rules
+
+Before building, run:
 ```sh
-mkdir -p <space>/shared/voice
-python3 /home/hatch/muse-talk/scripts/fetch-chibi.py <space>   # Japanese only
+python3 /home/hatch/muse-talk/scripts/check-assets.py <space>
 ```
+- All **required** groups (10 faces, 6 room backgrounds, 33 core FK rig layers) must exist.
+- The **optional** group (12 optional accessories) is summarized and skipped safely if absent.
+- `client/build.mjs` runs the same required-asset check automatically, then bundles Moonshine Chinese ASR worker into `dist/assets/ears.worker.data` and `ears.wasm.data`.
 
-`fetch-chibi.py` puts chibi-tts's models (10 MB) in `<space>/voice/chibi/`. Without them the spare voice still works,
-but fetches the models from Hugging Face on every sentence, which takes seconds.
+Platform build rules already followed by the template:
+- In `privileged.ts`, inline every Zod schema inside its contract definition.
+- Keep `{...FIELDS.talk.text}` / `{...FIELDS.renameSession.title}` / `{...FIELDS.updateCharacter[key]}` on form fields (`actionFields<typeof Actions>()` with `{ type: "macro" }`).
+- Agent-called actions (`saveReply`, `remember`, `voiceReady`, `saveSummary`) must **never** call `ctx.invalidateQueries()`.
+- Database schema has only 4 tables: `sessions`, `turns`, `memories`, `settings`.
 
-## 5. Build
+## 5. Verification Checklist
 
-Rules the build has enforced on Muse, which the template already follows; keep them when you edit:
-
-- In `privileged.ts`, write each schema inside its contract. The build copies the text of the contract definitions
-  alone, so a schema kept in a variable outside them is not found.
-- Every `<input>` carries the SDK's field props: `{...FIELDS.talk.text}` with
-  `const FIELDS = actionFields<typeof Actions>()` from `@hatch/space-sdk/fields` (imported `with { type: "macro" }`).
-- `client/build.mjs` bundles the ears worker into `dist/assets/ears.worker.data` after the SDK's own build: the page may
-  ship one JS bundle only. For another language than Japanese it also writes `ears.wasm.data` (3.8 MB) beside it. It
-  picks by `language` in `character.json`, so rebuild after changing that.
-- Actions that the agent calls (`saveReply`, `remember`, `voiceReady`) do not call `ctx.invalidateQueries()`: the host
-  would reload the page as each reply lands. The page polls instead.
-
-If the build fails for another reason, fix it without changing what the code does, and tell the user what you changed.
-
-## This fork's template notes
-
-- `template/` is code only: **no assets ship with this repo**. Faces, rig layers, backgrounds and preset
-  mp3s are generated per character (references/live2d.md, faces.md, voice.md) and placed at the paths in
-  `client/assets-required.json`. Before building run `python3 scripts/check-assets.py <space>`;
-  `client/build.mjs` re-checks the manifest and fails listing anything missing — generate it, never stub it.
-- DB schema/migrations are squashed to `sessions`, `turns`, `memories`, `settings` only.
-- `server/src/fish-voice.json` ships empty; fill only in the user's space, never commit a real key.
-- `package.json` in a real space is scaffold-generated (space SDK + local deps); the template's
-  `package.example.json` shows the dependency set. `space.json` is likewise scaffold-owned; see
-  `space.example.json`.
+- [ ] `talk` returns streamed sentence 1 (`done: false`), then full reply (`done: true`, `repliedAt` set).
+- [ ] `shared/voice/turn-<id>-1.mp3` is created and played in browser.
+- [ ] Preset lines auto-warm into `shared/voice/preset-{ja,zh}-*.mp3`.
+- [ ] Room clock speaks current date/time and opens calendar; old clock cache files get pruned.
+- [ ] Sessions create / switch / rename / delete cleanly; memories add / list / delete cleanly.
+- [ ] Settings toggles voice on/off, `ttsLang` (中文／日文), idle actions, room time, clear history, and collapsed **人設（靈魂）** editor.
+- [ ] Debug drawer（「骨架」）toggles cleanly, sliders move joints without glitches, all 14 action buttons animate cleanly.
+- [ ] On phone viewport, opening the software keyboard does **not** rescale the room or character.

@@ -22,7 +22,7 @@
 // hair/braid/tail pendulums.
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { playSfx } from "../core/audio";
-import { audioLevel, type Emotion, type GestureName, type Mood } from "../core/talk";
+import { audioLevel, type ActionName, type Emotion, type GestureName, type Mood } from "../core/talk";
 import { text } from "../core/text";
 import { Rig } from "./rig";
 
@@ -51,7 +51,7 @@ export type PokeZone = "head" | "face" | "body";
 type Heart = { id: number; x: number; y: number; dx: number; delay: number };
 
 export function Stage({
-  name, greeting, mood, emotion, line, spoken, voiceSource, gesture, voiceOn,
+  name, greeting, mood, emotion, line, spoken, voiceSource, gesture, action, voiceOn,
   onPoke, onDragStart, onDragHold, onLand,
 }: {
   /** The current soul's name and greeting (editable in settings, and by her). */
@@ -62,7 +62,8 @@ export function Stage({
   line: string | null;
   spoken: string | null;
   voiceSource: string | null;
-  gesture: { name: GestureName; seq: number } | null;
+  gesture: { name: GestureName; seq: number; durationMs?: number } | null;
+  action: { name: ActionName; seq: number; durationMs?: number } | null;
   voiceOn: boolean;
   onPoke: (zone: PokeZone) => void;
   onDragStart: () => void;
@@ -340,6 +341,7 @@ export function Stage({
           scared={scared}
           dragMotion={dragMotion}
           gesture={gesture}
+          action={action}
         />
         {hearts.map((h) => (
           <span

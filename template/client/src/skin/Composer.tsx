@@ -36,8 +36,6 @@ function message(state: TalkState, hearing: EarsState): ReactNode {
     const percent = Math.round(hearing.progress * 100);
     return <p className="note">{text.preparingEars}{percent > 0 && percent < 100 ? ` ${percent}%` : ""}</p>;
   }
-  if (state.fallbackNotice) return <p className="note">{state.fallbackNotice}</p>;
-  if (state.voiceSource === "chibi") return <p className="note">{text.spareVoice}</p>;
   return null;
 }
 

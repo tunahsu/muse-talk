@@ -2,10 +2,13 @@
 //
 // The page sends what the user said (talk). Muse's agent answers in a task:
 // it sends the sentences with an emotion each (saveReply), speaks them with
-// irodori-cpu in its own VM into <space>/shared/voice/turn-<id>-<n>.wav, and
-// keeps what is worth remembering (remember). The page polls the turn, reads
-// each sentence's voice through readVoice as it lands, and falls back to
-// chibi-tts (chibiSpeak) for a sentence whose voice does not come in time.
+// Fish Audio in its own VM into <space>/shared/voice/turn-<id>-<n>.mp3, and
+// keeps what is worth remembering (remember). The reply streams: the agent
+// saves just the first sentence first (saveReply with done=false, repliedAt
+// still null) and starts its voice, then saves the whole reply (done=true)
+// while the page is already saying sentence one. The page polls the turn
+// and reads each sentence's voice through readVoice as it lands; a sentence
+// whose voice does not come is shown as text.
 //
 // Actions the agent calls (saveReply, remember, voiceReady, saveSummary)
 // must not call ctx.invalidateQueries(): the host would reload the page as
@@ -35,11 +38,10 @@ import {
   characterDefaults,
   compactionPrompt,
   EMOTIONS,
-  hasVoice,
+  isAction,
   isEmotion,
   replyPrompt,
   resolveCharacter,
-  warmPrompt,
   type CharacterSettings,
   type Segment,
 } from "./talk";
@@ -52,10 +54,8 @@ const COMPACT_AFTER = 24;
 // One compaction per session at a time; a stale guard expires after this.
 const COMPACT_GUARD_MS = 15 * 60_000;
 const NEW_SESSION_TITLE = "新的對話";
-// Muse's VM restarts now and then (twice in an hour, once), and irodori-cpu serve with it.
-const WARM_AFTER_MS = 10 * 60_000;
 
-const segmentSchema = z.object({ emotion: z.string(), text: z.string(), spoken: z.string().optional() });
+const segmentSchema = z.object({ emotion: z.string(), action: z.string().optional(), text: z.string(), spoken: z.string().optional() });
 const turnSchema = z.object({
   id: z.number(),
   sessionId: z.number(),
@@ -160,12 +160,13 @@ async function listSessions(ctx: Ctx) {
  * `text` is the Traditional Chinese subtitle, `spoken` the Japanese that is read
  * aloud. A speaking sentence never uses neutral (the idle, closed-mouth face),
  * so neutral or an unknown emotion becomes happy. */
-function normalize(segments: { emotion: string; text: string; spoken?: string }[]): Segment[] {
+function normalize(segments: { emotion: string; action?: string; text: string; spoken?: string }[]): Segment[] {
   return segments
     .map((s) => {
       const spoken = s.spoken?.trim();
       return {
         emotion: isEmotion(s.emotion) && s.emotion !== "neutral" ? s.emotion : "happy",
+        ...(s.action && isAction(s.action) ? { action: s.action } : {}),
         text: s.text.trim(),
         ...(spoken ? { spoken } : {}),
       };
@@ -296,7 +297,6 @@ export const Actions = {
         .limit(HISTORY_TURNS);
       const memories = await db.select().from(schema.memories).orderBy(asc(schema.memories.id)).limit(MEMORY_LIMIT);
       const settings = await db.select().from(schema.settings);
-      const ttsEngine = settings.find((s) => s.key === "ttsEngine")?.value === "cloud" ? "cloud" : "local";
       const ttsLang = settings.find((s) => s.key === "ttsLang")?.value === "zh" ? "zh" : "ja";
       const [row] = await db
         .insert(schema.turns)
@@ -319,7 +319,6 @@ export const Actions = {
         history: history.reverse().map((t) => ({ userText: t.userText, segments: parseSegments(t.segments) })),
         memories: memories.map((m) => m.text),
         summary: sessionRow.summary,
-        ttsEngine,
         ttsLang,
         soul: soulFromSettings(settings),
       });
@@ -349,7 +348,9 @@ export const Actions = {
             .from(schema.turns)
             .where(and(eq(schema.turns.sessionId, active.id), gt(schema.turns.id, sessionRow.summaryUpToTurnId)))
             .orderBy(asc(schema.turns.id));
-          const replied = tail.filter((t) => t.segments);
+          // Only finished replies fold into the summary; a reply still
+          // streaming (segments saved, repliedAt null) stays verbatim.
+          const replied = tail.filter((t) => t.segments && t.repliedAt);
           if (replied.length > COMPACT_AFTER) {
             const fold = replied.slice(0, replied.length - HISTORY_TURNS);
             const lastFold = fold.at(-1);
@@ -381,57 +382,42 @@ export const Actions = {
     },
   }),
 
-  warmVoice: defineAction({
-    description: "ページを開いたときに、しばらく話していなければ、声の準備(speak-reply.py --setup)を Muse に頼む。",
-    request: z.object({}),
-    response: z.object({ started: z.boolean() }),
-    async handler(ctx) {
-      if (!hasVoice) return { started: false };
-      const db = ctx.db<typeof schema>();
-      const rows = await db.select().from(schema.settings);
-      const saved = new Map<string, string>(rows.map((r) => [r.key, r.value]));
-      if (saved.get("voice") === "off") return { started: false };
-      // The cloud voice needs no local server warmed up.
-      if (saved.get("ttsEngine") === "cloud") return { started: false };
-      const [last] = await db.select().from(schema.turns).orderBy(desc(schema.turns.id)).limit(1);
-      const usedAt = Math.max(last ? last.createdAt.getTime() : 0, Number(saved.get("warmedAt") ?? 0));
-      if (Date.now() - usedAt < WARM_AFTER_MS) return { started: false };
-      // Written before the task starts, so that opening the page twice asks once.
-      const value = String(Date.now());
-      await db
-        .insert(schema.settings)
-        .values({ key: "warmedAt", value })
-        .onConflictDoUpdate({ target: schema.settings.key, set: { value } });
-      const result = await ctx.agent.spawnTask(warmPrompt(), { expectsAction: "voiceReady", allowParallel: true });
-      return { started: result.ok };
-    },
-  }),
 
   voiceReady: defineAction({
-    description: "Muse のエージェントが、声の準備が終わったことを知らせる。",
+    description: "Muse のエージェントが、プリセット台詞の音声合成が終わったことを知らせる。",
     request: z.object({ ok: z.boolean() }),
     response: z.object({ ok: z.boolean() }),
     async handler() {
-      // The page reads the voice's state from shared/voice/status.json; this
-      // only gives the task an action to end with.
+      // Preset voice files land in shared/voice/ and the page polls
+      // readVoice for them; this only gives the task an action to end with.
       return { ok: true };
     },
   }),
 
   saveReply: defineAction({
-    description: `Muse 的 agent 傳回${character.name}回覆的 action。segments 每句一個 { emotion, text, spoken }：text 是繁體中文字幕，spoken 是同一句的日文朗讀文本。emotion 是 ${EMOTIONS.join(", ")} 之一，講話的句子不要用 neutral。`,
+    description: `Muse 的 agent 傳回${character.name}回覆的 action，串流兩段：先只傳第一句加 done=false（頁面立刻開始講），寫完剩下的再傳全部句子加 done=true；只有一句的回覆直接一次 done=true。segments 每句一個 { emotion, text, spoken }：text 是繁體中文字幕，spoken 是同一句的日文朗讀文本。emotion 是 ${EMOTIONS.join(", ")} 之一，講話的句子不要用 neutral。`,
     request: z.object({
       turnId: z.number().int(),
       segments: z.array(segmentSchema).min(1).max(8),
+      // false = streaming: only the first sentence so far, more coming.
+      // Absent/true = the whole reply. repliedAt stays null while
+      // streaming, which is how the page knows to keep waiting for more.
+      done: z.boolean().optional(),
     }),
     response: z.object({ ok: z.boolean(), segments: z.number() }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
       const segments = normalize(args.segments);
       if (segments.length === 0) throw new Error("segments 裡沒有句子");
+      const done = args.done !== false;
+      if (!done) {
+        // A late partial must never rewind a reply that already finished.
+        const [row] = await db.select().from(schema.turns).where(eq(schema.turns.id, args.turnId)).limit(1);
+        if (!row || row.repliedAt) return { ok: false, segments: 0 };
+      }
       await db
         .update(schema.turns)
-        .set({ segments: JSON.stringify(segments), repliedAt: new Date(), error: null })
+        .set({ segments: JSON.stringify(segments), repliedAt: done ? new Date() : null, error: null })
         .where(eq(schema.turns.id, args.turnId));
       return { ok: true, segments: segments.length };
     },
@@ -501,7 +487,7 @@ export const Actions = {
 
   setSetting: defineAction({
     description: "設定を1つ保存する。",
-    request: z.object({ key: z.enum(["voice", "ttsEngine", "ttsLang", "idle"]), value: z.string().max(20) }),
+    request: z.object({ key: z.enum(["voice", "ttsLang", "idle"]), value: z.string().max(20) }),
     response: z.object({ ok: z.boolean() }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
@@ -554,7 +540,7 @@ export const Actions = {
   }),
 
   requestPresetVoices: defineAction({
-    description: "預設台詞（被點、被拖、待機時講的短句）在雲端模式下請 agent 用 Fish 合成並快取；本地模式台詞已內建，不用合成。",
+    description: "預設台詞（被點、被拖、待機時講的短句）請 agent 用 Fish Audio 合成並快取，之後直接播快取檔。",
     request: z.object({
       lines: z
         .array(
@@ -568,37 +554,34 @@ export const Actions = {
         .min(1)
         .max(8),
     }),
-    response: z.object({ started: z.boolean(), engine: z.enum(["local", "cloud"]), lang: z.enum(["ja", "zh"]) }),
+    response: z.object({ started: z.boolean(), lang: z.enum(["ja", "zh"]) }),
     async handler(ctx, args) {
       const db = ctx.db<typeof schema>();
       const settings = await db.select().from(schema.settings);
-      const engine: "local" | "cloud" = settings.find((s) => s.key === "ttsEngine")?.value === "cloud" ? "cloud" : "local";
       const lang: "ja" | "zh" = settings.find((s) => s.key === "ttsLang")?.value === "zh" ? "zh" : "ja";
-      if (engine === "local") return { started: false, engine, lang };
       const commands = args.lines
         .map((l) => {
           const segment = JSON.stringify({ emotion: l.emotion, text: l.text, spoken: l.spoken }).replace(/'/g, "");
           return `python3 ${character.install.spaceDir}/scripts/preset-voice.py --config ${character.install.spaceDir}/server/src/character.json --lang ${lang} --key ${l.key} --segment '${segment}'`;
         })
         .join("\n");
-      const prompt = `Muse 的 Space「${character.title}」需要預設台詞的雲端聲音。只做下面兩件事，不用向使用者報告，也不要改任何檔案內容。
+      const prompt = `Muse 的 Space「${character.title}」需要預設台詞的聲音。只做下面兩件事，不用向使用者報告，也不要改任何檔案內容。
 
 1. 依序執行這些指令（已經合成過的台詞 script 會自己跳過；某一句失敗就繼續下一句，不要重跑）：
 ${commands}
 2. 用 { "ok": true } 呼叫這個 Space 的 voiceReady action；全部失敗時用 { "ok": false }。`;
       const result = await ctx.agent.spawnTask(prompt, { expectsAction: "voiceReady", allowParallel: true });
-      return { started: result.ok, engine, lang };
+      return { started: result.ok, lang };
     },
   }),
 
   readVoice: defineAction({
-    description: "エージェントが作った1文の声を読む（本地 .wav／雲端 .mp3）。まだなければ found=false と、声の準備の状態を返す。",
+    description: "エージェントが Fish Audio で作った1文の声（.mp3）を読む。まだなければ found=false を返す。",
     request: z.object({ name: z.string().regex(/^(turn-\d+-\d+|preset-(ja|zh)-[a-z0-9-]+)$/) }),
     response: z.object({
       found: z.boolean(),
       audio: z.string(),
-      format: z.enum(["wav", "mp3"]).nullable(),
-      status: z.string().nullable(),
+      format: z.enum(["mp3"]).nullable(),
     }),
     privileged: [contracts.readVoice],
     async handler(ctx, args) {
@@ -606,31 +589,5 @@ ${commands}
     },
   }),
 
-  chibiSpeak: defineAction({
-    description: "用備用聲音（chibi-tts）唸一句日文（spoken）。",
-    request: z.object({ text: z.string().trim().min(1).max(400) }),
-    response: z.object({
-      ok: z.boolean(),
-      audio: z.string(),
-      sampleRate: z.number(),
-      error: z.string().nullable(),
-      ms: z.number(),
-    }),
-    privileged: [contracts.chibiSpeak],
-    async handler(ctx, args) {
-      // Same reading fix as the other voices: www is not read at all;
-      // only a 草 written as its own word is read くさ, and her
-      // example teasing word 雜魚～ is read ざこ〜. A sentence that was
-      // only www becomes a pause so the spare voice still answers.
-      const text =
-        args.text
-          .replace(/(?<![A-Za-z])[wｗ]+(?![A-Za-z]|\.[A-Za-z])/gi, "")
-          .replace(/(?<![㐀-鿿])草+(?![㐀-鿿])/g, "くさ")
-          .replace(/(?:雜魚|雑魚)[〜～~]?/g, "ざこ〜")
-          .replace(/\s+/g, " ")
-          .replace(/^[\s、,，]+|[\s、,，]+$/g, "") || "…";
-      return ctx.executePrivileged(contracts.chibiSpeak, { text, voice: character.voice.chibi.voice });
-    },
-  }),
 
 } satisfies ActionsModule;

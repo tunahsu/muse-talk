@@ -1,10 +1,8 @@
 // The ears: Moonshine in a worker, hearing Chinese.
 //
-// 角色 speaks Japanese (character.json language=ja drives the voice engine
-// and the Traditional Chinese subtitles), but the user talks to her in
-// Chinese, so the ears are fixed to Moonshine's Chinese model (zh-Hans)
-// instead of following the character's language. The Japanese chibi-asr ears
-// (ears.worker.ts) could not recognize Chinese speech at all. Recognized text
+// She speaks Japanese (or Chinese, per the voice setting) with
+// Traditional Chinese subtitles, but the user talks to her in Chinese,
+// so the ears use Moonshine's Chinese model. Recognized text
 // may come out in Simplified characters; ears.ts converts it to Traditional
 // before showing or sending it. client/build.mjs ships this worker as
 // ears.worker.data.
@@ -12,8 +10,6 @@ import * as ort from "onnxruntime-web/wasm";
 import { BLOCK, Cutter } from "./cutter";
 import { createRecognizer, type Recognizer } from "./moonshine";
 import { fetchFiles } from "./moonshine-files";
-
-const HEARD = "zh-Hans" as const; // what the user speaks, not what she speaks
 
 const PAUSE = 0.7; // seconds of quiet that end an utterance
 
@@ -34,8 +30,8 @@ async function load(assets: string) {
     if (!res.ok || !res.body) throw new Error(`ears.wasm.data: ${res.status}`);
     ort.env.wasm.wasmBinary = await new Response(res.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
     ort.env.wasm.numThreads = 1; // more need SharedArrayBuffer, which the page does not have
-    const files = await fetchFiles(HEARD, (fraction) => post({ type: "progress", fraction }));
-    recognizer = await createRecognizer(ort, HEARD, files);
+    const files = await fetchFiles((fraction) => post({ type: "progress", fraction }));
+    recognizer = await createRecognizer(ort, files);
     // The first run compiles the busy code; do it now rather than on the first word.
     const quiet = new Float32Array(16 * BLOCK);
     await recognizer.push(quiet);

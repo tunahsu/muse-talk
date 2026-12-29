@@ -1,5 +1,5 @@
 // The skin: a pink and mint room by the window whose light follows the time
-// of day, 角色 standing close to the camera in front of it, galgame-style,
+// of day, the character standing close to the camera in front of it, galgame-style,
 // with a glow that follows her voice, a frilly speech bubble with her
 // Traditional Chinese subtitles,
 // and a text field. She speaks Japanese; the microphone hears Chinese
@@ -7,7 +7,7 @@
 //
 // She is also touchable, galgame-style: pat her head, poke her face or
 // body, pick her up and drop her, or leave her alone and she stretches,
-// fixes a braid, yawns or hums — each with a gesture and, with
+// fixes her hair, yawns or hums — each with a gesture and, with
 // cooldowns so she never gets noisy, a preset line in the current voice
 // (core/preset.ts). Idle actions can be turned off in settings.
 //
@@ -87,18 +87,27 @@ const DRAG_LINE_COOLDOWN = 5_000;
 const IDLE_LINE_COOLDOWN = 75_000;
 const IDLE_AFTER_ACTIVITY = 20_000;
 
+/** Idle life, aligned with the engine's track durations (skin/engine.ts
+ * ACTIONS / GESTURE_TRACKS): durationMs is the track length plus its
+ * fade-out tail, and gestureOnly time-warps the track to span exactly
+ * that window. Entries without a lineKey are silent — she just does the
+ * movement (the v4 cat_paw / head_tilt / peek actions). When a line is
+ * spoken instead, the voice length takes over the timing (sayPreset). */
 const IDLE_ACTIONS: {
   gesture: GestureName;
-  lineKey: string;
+  lineKey?: string;
   emotion: Parameters<typeof talk.gestureOnly>[0]["emotion"];
   durationMs: number;
 }[] = [
   { gesture: "stretch", lineKey: "idle-stretch", emotion: "happy", durationMs: 3400 },
-  { gesture: "braid", lineKey: "idle-braid", emotion: "neutral", durationMs: 4600 },
-  { gesture: "yawn", lineKey: "idle-yawn", emotion: "sleepy", durationMs: 4200 },
-  { gesture: "look", lineKey: "idle-ask", emotion: "neutral", durationMs: 3000 },
-  { gesture: "hum", lineKey: "idle-hum", emotion: "happy", durationMs: 3600 },
-  { gesture: "look", lineKey: "idle-quiet", emotion: "thinking", durationMs: 4400 },
+  { gesture: "braid", lineKey: "idle-braid", emotion: "neutral", durationMs: 3500 },
+  { gesture: "yawn", lineKey: "idle-yawn", emotion: "sleepy", durationMs: 2900 },
+  { gesture: "ask", lineKey: "idle-ask", emotion: "neutral", durationMs: 2700 },
+  { gesture: "sway", lineKey: "idle-hum", emotion: "happy", durationMs: 3600 },
+  { gesture: "think", lineKey: "idle-quiet", emotion: "thinking", durationMs: 3200 },
+  { gesture: "cat_paw", emotion: "happy", durationMs: 2900 },
+  { gesture: "head_tilt", emotion: "happy", durationMs: 2600 },
+  { gesture: "peek", emotion: "shy", durationMs: 3200 },
 ];
 
 export function Skin() {
@@ -132,7 +141,7 @@ export function Skin() {
       talk.pokeGesture(gesture);
       return;
     }
-    if (talk.sayPreset(line, gesture)) {
+    if (talk.sayPreset(line)) {
       lastLineAt.current = now;
       lastLineKey.current = key;
     } else {
@@ -181,7 +190,7 @@ export function Skin() {
   /** Say a one-off line (the clock announcement) with its gesture. */
   const sayDynamic = useCallback((line: PresetLine, gesture: GestureName) => {
     lastActivity.current = Date.now();
-    if (talk.sayPreset(line, gesture)) {
+    if (talk.sayPreset(line)) {
       lastLineAt.current = Date.now();
       lastLineKey.current = line.key;
     } else {
@@ -198,10 +207,15 @@ export function Skin() {
         const d = new Date();
         const hh = String(d.getHours()).padStart(2, "0");
         const mm = String(d.getMinutes()).padStart(2, "0");
+        // The line speaks the date and weekday too, so the cache key
+        // carries the full date: a time-only key would replay a stale
+        // date at the same time on a later day.
+        const ymd = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
         sayDynamic(
           {
-            key: `room-clock-${hh}${mm}`,
+            key: `room-clock-${ymd}-${hh}${mm}`,
             emotion: "happy",
+            gesture: "point",
             text: `現在是 ${d.getMonth() + 1} 月 ${d.getDate()} 日星期${WEEKDAYS[d.getDay()]} ${hh}:${mm}`,
             spoken: `今日は${d.getMonth() + 1}月${d.getDate()}日、${WEEKDAYS_JA[d.getDay()]}曜日。今は${d.getHours()}時${d.getMinutes()}分だよ`,
           },
@@ -242,7 +256,7 @@ export function Skin() {
       if (now < nextIdleAt || now - lastActivity.current < IDLE_AFTER_ACTIVITY) return;
       nextIdleAt = now + 24_000 + Math.random() * 18_000;
       const action = IDLE_ACTIONS[Math.floor(Math.random() * IDLE_ACTIONS.length)]!;
-      const line = presetLine(action.lineKey);
+      const line = action.lineKey ? presetLine(action.lineKey) : undefined;
       const maySpeak = line && now - lastIdleLineAt.current > IDLE_LINE_COOLDOWN && Math.random() < 0.7;
       if (maySpeak && talk.sayPreset(line, action.gesture)) {
         lastIdleLineAt.current = now;
@@ -356,6 +370,7 @@ export function Skin() {
         spoken={state.spoken}
         voiceSource={state.voiceSource}
         gesture={state.gesture}
+        action={state.action}
         voiceOn={state.voiceOn}
         onPoke={onPoke}
         onDragStart={onDragStart}
@@ -368,7 +383,7 @@ export function Skin() {
       {panel === "log" && <SessionPanel state={state} onClose={close} />}
       {panel === "memory" && <MemoryPanel onClose={close} />}
       {panel === "settings" && (
-        <SettingsPanel voiceOn={state.voiceOn} ttsEngine={state.ttsEngine} ttsLang={state.ttsLang} idleOn={state.idleOn} scene={choice} onScene={choose} onClose={close} />
+        <SettingsPanel voiceOn={state.voiceOn} ttsLang={state.ttsLang} idleOn={state.idleOn} scene={choice} onScene={choose} onClose={close} />
       )}
     </div>
   );
